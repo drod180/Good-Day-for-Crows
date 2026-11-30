@@ -94,7 +94,7 @@ public class StatsTests
         int unit = battle.FirstKillUnit, tick = battle.FirstKillTick, owner = battle.FirstKillOwner;
         Assert.True(unit >= 0);
         Assert.Equal(battle.Tick - 1, tick);
-        Assert.Equal(1, battle.Kills(owner));
+        Assert.True(battle.Kills(owner) >= 1);
 
         RunToEnd(battle);
         Assert.Equal(unit, battle.FirstKillUnit);

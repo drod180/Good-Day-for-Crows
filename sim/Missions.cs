@@ -188,7 +188,7 @@ public static class MissionScoring
         switch (id)
         {
             case "last_man_standing":
-                return battle.Winner == seat;
+                return battle.Winner is int last && battle.Team(last) == battle.Team(seat) && battle.EliminatedAtTick(seat) < 0;
 
             case "die_well":
             {
@@ -213,6 +213,7 @@ public static class MissionScoring
                 for (int s = 0; s < battle.SquadCount; s++)
                 {
                     SquadRecord squad = battle.Squad(s);
+                    if (squad.Extra) continue;
                     if (squad.Owner != seat || squad.Banner != reserve) continue;
                     if (squad.Alive == 0) return false;
                     squads++;
@@ -227,6 +228,7 @@ public static class MissionScoring
                 for (int s = 0; s < battle.SquadCount; s++)
                 {
                     SquadRecord squad = battle.Squad(s);
+                    if (squad.Extra) continue;
                     if (squad.Owner != seat || battle.Defs[squad.TypeIndex].Role != "heavy") continue;
                     if (squad.Alive == 0) return false;
                     heavies++;
@@ -245,6 +247,7 @@ public static class MissionScoring
                 for (int s = 0; s < battle.SquadCount; s++)
                 {
                     SquadRecord squad = battle.Squad(s);
+                    if (squad.Extra) continue;
                     if (squad.Owner != army) continue;
                     if (target < 0 || battle.Defs[squad.TypeIndex].Supply > battle.Defs[battle.Squad(target).TypeIndex].Supply)
                         target = s;
@@ -374,6 +377,7 @@ public static class MissionScoring
         for (int s = 0; s < battle.SquadCount; s++)
         {
             SquadRecord squad = battle.Squad(s);
+            if (squad.Extra) continue;
             if (squad.DestroyedByOwner != seat || squad.DestroyedAtTick >= beforeTick) continue;
             if (role is not null && battle.Defs[squad.TypeIndex].Role != role) continue;
             count++;

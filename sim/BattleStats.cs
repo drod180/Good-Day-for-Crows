@@ -8,7 +8,8 @@ public readonly record struct SquadRecord(
     int Alive,
     int DestroyedAtTick,
     int DestroyedByOwner,
-    int DestroyedByBanner);
+    int DestroyedByBanner,
+    bool Extra = false);
 
 // The counters every mission is scored from (design doc, "What the simulation must record").
 //
@@ -111,7 +112,7 @@ public sealed partial class Battle
     {
         long total = 0;
         for (int s = 0; s < _nextSquad; s++)
-            if (_squadOwner[s] == owner) total += _squadAlive[s] * _valueByType[_squadType[s]];
+            if (_squadOwner[s] == owner && !_squadExtra[s]) total += _squadAlive[s] * _valueByType[_squadType[s]];
         return total;
     }
 
@@ -180,7 +181,8 @@ public sealed partial class Battle
             _squadOwner[squad], _squadBanner[squad], _squadType[squad], _squadAlive[squad],
             _squadDestroyedTick[squad],
             by < 0 ? -1 : by / BannersPerPlayer,
-            by < 0 ? -1 : by % BannersPerPlayer);
+            by < 0 ? -1 : by % BannersPerPlayer,
+            _squadExtra[squad]);
     }
 
     /// <summary>Squads of a banner with at least one soldier alive.</summary>
@@ -188,7 +190,7 @@ public sealed partial class Battle
     {
         int count = 0;
         for (int s = 0; s < _nextSquad; s++)
-            if (_squadOwner[s] == owner && _squadBanner[s] == banner && _squadAlive[s] > 0) count++;
+            if (_squadOwner[s] == owner && _squadBanner[s] == banner && _squadAlive[s] > 0 && !_squadExtra[s]) count++;
         return count;
     }
 
@@ -232,6 +234,7 @@ public sealed partial class Battle
         {
             _squadDestroyedTick[dead.Squad] = Tick;
             _squadDestroyedBy[dead.Squad] = killerBanner;
+            OnSquadDestroyed(dead.Squad, killerBanner, attacker);
         }
     }
 
@@ -262,7 +265,7 @@ public sealed partial class Battle
 
             for (int p = 0; p < PlayerCount; p++)
             {
-                if (p == unit.Owner) continue;
+                if (_team[p] == _team[unit.Owner]) continue;
                 if ((unit.Position - _homes[p]).LengthSquared > ZoneRadiusSquared) continue;
                 _zoneNow[unit.Owner * PlayerCount + p] += _valueByType[unit.TypeIndex];
                 int banner = unit.Owner * BannersPerPlayer + unit.Banner;

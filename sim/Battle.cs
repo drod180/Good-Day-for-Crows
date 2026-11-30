@@ -19,6 +19,10 @@ public struct Unit
     public int Health;
     public int Cooldown;
     public bool Alive;
+    /// <summary>Ticks since this soldier last struck; a long enough run makes a charge.</summary>
+    public int Run;
+    public int LastHit;
+    public int SlowUntil;
 }
 
 /// <summary>What one banner is doing, and what it has been told to do on the next command beat.</summary>
@@ -43,9 +47,8 @@ public struct BannerState
 /// and a direction; new orders take effect on the command beat. A ring of crows closes
 /// on the centre so that armies always meet.
 ///
-/// Formations live in Formations.cs and the mission counters in BattleStats.cs.
-///
-/// Not here yet: abilities, area damage, charges, faction rules.
+/// Formations live in Formations.cs, the mission counters in BattleStats.cs, and abilities,
+/// faction rules, doctrines, relics and heroes in Abilities.cs.
 /// </summary>
 public sealed partial class Battle
 {
@@ -72,6 +75,7 @@ public sealed partial class Battle
     private static readonly Fix WaypointReach = Fix.FromInt(6);
     private static readonly Fix HomeReach = Fix.FromInt(4);
     private static readonly Fix MinSeparation = Fix.FromRatio(7, 10);
+    private static readonly Fix RanksSeparation = Fix.FromRatio(9, 20);
     private static readonly Fix FallBackSpeedUp = Fix.FromRatio(5, 4);
     private static readonly Fix FlankOffset = Fix.FromRatio(5, 9);
     private static readonly Fix FieldLimit = Fix.FromInt(FieldHalf) - Fix.FromRatio(1, 100);
@@ -106,6 +110,8 @@ public sealed partial class Battle
     private int[] _pendingDamage = new int[256];
     private int[] _lastAttacker = new int[256];
     private FixVec2[] _push = new FixVec2[256];
+    private FixVec2[] _nextPosition = new FixVec2[256];
+    private bool[] _slowed = new bool[256];
     private int[] _cellItems = new int[256];
     private readonly int[] _cellStart = new int[CellsPerSide * CellsPerSide + 1];
     private readonly int[] _cellFill = new int[CellsPerSide * CellsPerSide];
@@ -115,7 +121,7 @@ public sealed partial class Battle
     public int UnitCount { get; private set; }
     public int PlayerCount { get; }
 
-    public Battle(IReadOnlyList<UnitDef> defs, ulong seed, int playerCount = 2)
+    public Battle(IReadOnlyList<UnitDef> defs, ulong seed, int playerCount = 2, IReadOnlyList<SeatSetup>? setups = null)
     {
         if (playerCount < 2 || playerCount > MaxPlayers)
             throw new ArgumentOutOfRangeException(nameof(playerCount), "A battle has 2 to 8 players.");
@@ -143,6 +149,7 @@ public sealed partial class Battle
         _bannerCentre = new FixVec2[_banners.Length];
         _bannerAlive = new int[_banners.Length];
         InitStats();
+        InitAbilities(setups);
     }
 
     public ReadOnlySpan<Unit> Units => _units.AsSpan(0, UnitCount);
@@ -197,17 +204,16 @@ public sealed partial class Battle
         if (banner < 0 || banner >= BannersPerPlayer) throw new ArgumentOutOfRangeException(nameof(banner));
 
         var def = _defs[typeIndex];
-        EnsureSquadCapacity(_nextSquad + 1);
-        int squad = _nextSquad++;
-        _squadOwner[squad] = owner;
-        _squadBanner[squad] = banner;
-        _squadType[squad] = typeIndex;
+        int squad = NewSquad(owner, banner, typeIndex, def.SquadSize, extra: false);
         _squadAlive[squad] = def.SquadSize;
-        _squadDestroyedTick[squad] = -1;
-        _squadDestroyedBy[squad] = -1;
         _fieldedValue[owner] += def.Supply * ValueScale;
         int rows = (def.SquadSize + SquadColumns - 1) / SquadColumns;
         Fix half = Fix.FromRatio(1, 2);
+
+        // The block is laid out facing the centre of the field, so every seat forms up alike.
+        Fix fromCentre = center.Length;
+        FixVec2 facing = fromCentre > Fix.Zero ? (FixVec2.Zero - center) / fromCentre : new FixVec2(Fix.One, Fix.Zero);
+        var across = new FixVec2(facing.Y, -facing.X);
 
         for (int i = 0; i < def.SquadSize; i++)
         {
@@ -225,10 +231,11 @@ public sealed partial class Battle
                 Banner = banner,
                 Squad = squad,
                 TypeIndex = typeIndex,
-                Position = Clamp(center + new FixVec2(offsetX, offsetY) + jitter),
+                Position = Clamp(center + across * offsetX - facing * offsetY + jitter),
                 Health = def.Health,
                 Cooldown = 0,
                 Alive = true,
+                LastHit = -1000,
             };
             UnitCount++;
         }
@@ -257,14 +264,24 @@ public sealed partial class Battle
     /// <summary>Advances the battle by one tick. Units act in id order; damage lands at the end of the tick.</summary>
     public void Step()
     {
-        if (Tick % BeatTicks == 0) ApplyPendingOrders();
+        Events.Clear();
+        bool beat = Tick % BeatTicks == 0;
+        if (beat) ApplyPendingOrders();
 
         BuildGrid();
         ComputeCentres();
+        if (beat && BeatEffects())
+        {
+            BuildGrid();
+            ComputeCentres();
+        }
         AdvanceWaypoints();
         ComputeSquads();
+        ComputeBannerMods();
+        if (_anyUpkeep && Tick % TicksPerSecond == 0) Upkeep();
 
         Array.Clear(_pendingDamage, 0, UnitCount);
+        ApplyKeg();
         Fix ringRadius = RingRadiusAt(Tick);
         Fix ringInner = ringRadius - Fix.One;
         Fix ringInnerSquared = ringInner * ringInner;
@@ -274,48 +291,77 @@ public sealed partial class Battle
             ref Unit unit = ref _units[i];
             if (!unit.Alive) continue;
             if (unit.Cooldown > 0) unit.Cooldown--;
+            if (unit.Run < ChargeRunTicks) unit.Run++;
+            FixVec2 stood = unit.Position;
 
+            int type = unit.TypeIndex;
             int bannerIndex = unit.Owner * BannersPerPlayer + unit.Banner;
             ref readonly BannerState banner = ref _banners[bannerIndex];
-            Fix speed = _speedByType[unit.TypeIndex] * SpeedFactor(banner.Formation);
+            Fix speed = _speedByType[type] * _bannerSpeed[bannerIndex];
+            if (unit.SlowUntil > Tick) speed *= SlowFactor;
+            if (_anyCold && _coldAgainst[unit.Owner] && _corpseDensity[CellIndex(unit.Position)] >= 2) speed *= ColdFactor;
 
             // The crows give no choice: anyone at the edge is walked toward the centre.
             if (unit.Position.LengthSquared > ringInnerSquared)
             {
                 MoveToward(ref unit, FixVec2.Zero, speed);
+                _nextPosition[i] = unit.Position;
+                unit.Position = stood;
                 continue;
             }
 
-            Fix range = _rangeByType[unit.TypeIndex];
+            Ability ability = _abilityByType[type];
+            Fix range = _rangeByType[type];
             Fix search = range > EngageRadius ? range : EngageRadius;
-            int target = NearestEnemy(i, search, out Fix distanceSquared);
+            int near = NearestEnemy(i, search, out Fix nearSquared);
+            int target = near;
+            Fix distanceSquared = nearSquared;
+            if (ability == Ability.MinimumRange)
+                target = NearestBeyond(i, _minRangeByType[type], range, out distanceSquared);
+            else if (ability == Ability.Ethereal && near >= 0)
+            {
+                int rear = RearTarget(i, out Fix rearSquared);
+                if (rear >= 0) { target = rear; distanceSquared = rearSquared; }
+            }
+
             bool inRange = target >= 0 && distanceSquared <= range * range;
-            bool inContact = target >= 0 && distanceSquared <= HoldReach * HoldReach;
+            bool inContact = near >= 0 && nearSquared <= HoldReach * HoldReach;
             if (inContact) _bannerContact[bannerIndex] = true;
+            bool fights = _defs[type].Damage > 0;
 
             switch (banner.Order)
             {
                 case Order.Hold:
-                    if (inRange) Strike(ref unit, target, 1);
-                    else if (inContact) MoveToward(ref unit, _units[target].Position, speed);
+                    if (inRange) Strike(i, target, bannerIndex);
+                    else if (inContact && fights && ability != Ability.MinimumRange) MoveToward(ref unit, _units[near].Position, speed);
                     else if (_squadHasFrame[unit.Squad]) MoveToward(ref unit, SlotPosition(i, banner.Formation), speed);
                     break;
 
                 case Order.FallBack:
-                    if (inRange) Strike(ref unit, target, 2);
+                    if (inRange) Strike(i, target, bannerIndex);
                     if ((_homes[unit.Owner] - unit.Position).LengthSquared > HomeReach * HomeReach)
                         MoveToward(ref unit, _homes[unit.Owner], speed * FallBackSpeedUp);
                     break;
 
                 default:
-                    if (inRange) Strike(ref unit, target, 1);
+                    if (inRange) Strike(i, target, bannerIndex);
+                    if (ability == Ability.Skirmish && near >= 0 && nearSquared < SkirmishKeep * SkirmishKeep)
+                        MoveAway(ref unit, _units[near].Position, speed);
+                    else if (inRange || (near >= 0 && ability == Ability.MinimumRange)) { }
                     else if (target >= 0) MoveToward(ref unit, _units[target].Position, speed);
-                    else if (_squadHasFrame[unit.Squad]) MoveToward(ref unit, SlotPosition(i, banner.Formation), speed);
+                    else if (_squadHasFrame[unit.Squad]) MarchToSlot(ref unit, SlotPosition(i, banner.Formation), speed);
                     else if (TryGetGoal(unit.Owner, unit.Banner, banner, out FixVec2 goal))
                         MoveToward(ref unit, goal, speed);
                     break;
             }
+
+            // Nobody sees a move until everyone has acted, so no seat gets the first blow.
+            _nextPosition[i] = unit.Position;
+            unit.Position = stood;
         }
+
+        for (int i = 0; i < UnitCount; i++)
+            if (_units[i].Alive) _units[i].Position = _nextPosition[i];
 
         Separate();
         ApplyDamage(ringRadius);
@@ -325,7 +371,10 @@ public sealed partial class Battle
 
     public int AliveCount(int owner) => _alive[owner];
 
-    /// <summary>The owner of the only army left, -1 if nobody is left, or null while two or more still fight.</summary>
+    /// <summary>
+    /// A seat of the only side left, -1 if nobody is left, or null while two or more sides still
+    /// fight. Without teams every seat is its own side, so this is simply the last army standing.
+    /// </summary>
     public int? Winner
     {
         get
@@ -334,8 +383,8 @@ public sealed partial class Battle
             for (int p = 0; p < PlayerCount; p++)
             {
                 if (_alive[p] == 0) continue;
-                if (found != -1) return null;
-                found = p;
+                if (found != -1 && _team[found] != _team[p]) return null;
+                if (found == -1) found = p;
             }
             return found;
         }
@@ -382,6 +431,7 @@ public sealed partial class Battle
             Mix(ref hash, (ulong)_eliminatedAtTick[p]);
         }
         HashStats(ref hash);
+        HashAbilities(ref hash);
         return hash;
     }
 
@@ -394,7 +444,11 @@ public sealed partial class Battle
             if (state.HasPendingFormation)
             {
                 // The opening formation, set before the first beat, is not a change.
-                if (Tick > 0 && state.PendingFormation != state.Formation) _bannerFormationChanges[b]++;
+                if (Tick > 0 && state.PendingFormation != state.Formation)
+                {
+                    _bannerFormationChanges[b]++;
+                    _formationChangedNow[b] = true;
+                }
                 state.Formation = state.PendingFormation;
                 state.HasPendingFormation = false;
             }
@@ -404,28 +458,40 @@ public sealed partial class Battle
             if (Tick > 0 && changed) _bannerOrderChanges[b]++;
             if (state.PendingOrder == Order.FallBack && _bannerReachedZoneTick[b] >= 0)
                 _bannerFellBackAfterZone[b] = true;
+            bool turned = state.PendingDirection != state.Direction;
             state.Order = state.PendingOrder;
             state.Direction = state.PendingDirection;
             state.Waypoint = 0;
             state.HasPending = false;
+            if ((changed || Tick == 0) && (_anyDrums || _heroKind[b / BannersPerPlayer] == HeroKind.LanceCaptain))
+                OrderGiven(b, turned);
         }
     }
 
-    private void Strike(ref Unit unit, int target, int weakenBy)
+    /// <summary>War drums and the Lance Captain both answer to a fresh order.</summary>
+    private void OrderGiven(int bannerIndex, bool turned)
     {
-        if (unit.Cooldown != 0) return;
-        int baseDamage = _defs[unit.TypeIndex].Damage / weakenBy;
-        bool melee = _meleeByType[unit.TypeIndex];
-        ref readonly Unit victim = ref _units[target];
-        Formation mine = _banners[unit.Owner * BannersPerPlayer + unit.Banner].Formation;
-        Formation theirs = _banners[victim.Owner * BannersPerPlayer + victim.Banner].Formation;
+        int owner = bannerIndex / BannersPerPlayer, banner = bannerIndex % BannersPerPlayer;
+        bool lance = turned && HeroIn(bannerIndex, HeroKind.LanceCaptain);
+        for (int i = 0; i < UnitCount; i++)
+        {
+            ref Unit unit = ref _units[i];
+            if (!unit.Alive || unit.Owner != owner || unit.Banner != banner) continue;
+            Ability ability = _abilityByType[unit.TypeIndex];
+            if (ability == Ability.WarDrums && _banners[bannerIndex].Order == Order.Advance)
+                _drumsUntil[bannerIndex] = Tick + BeatTicks;
+            if (lance && ability == Ability.Charge) unit.Run = ChargeRunTicks;
+        }
+    }
 
-        // Round to nearest; a weapon that can hurt always does at least 1.
-        int damage = (baseDamage * DamageDealtPercent(mine, melee) * DamageTakenPercent(theirs, melee) + 5000) / 10000;
-        if (damage == 0 && _defs[unit.TypeIndex].Damage > 0) damage = 1;
-        _pendingDamage[target] += damage;
-        _lastAttacker[target] = unit.Id;
-        unit.Cooldown = AttackIntervalTicks;
+    /// <summary>
+    /// Marching in formation: a soldier's place runs a little ahead of him. One who has got
+    /// ahead of the rest is closer to his place and slows, so the ranks sort themselves out.
+    /// </summary>
+    private static void MarchToSlot(ref Unit unit, FixVec2 slot, Fix speed)
+    {
+        Fix distance = (slot - unit.Position).Length;
+        MoveToward(ref unit, slot, distance >= MarchLead ? speed : speed * distance / MarchLead);
     }
 
     private static void MoveToward(ref Unit unit, FixVec2 target, Fix step)
@@ -463,7 +529,7 @@ public sealed partial class Battle
         Fix bestDistance = Fix.Zero;
         for (int p = 0; p < PlayerCount; p++)
         {
-            if (p == owner || _alive[p] == 0) continue;
+            if (_team[p] == _team[owner] || _alive[p] == 0) continue;
             Fix d = (_armyCentre[p] - from).LengthSquared;
             if (best < 0 || d < bestDistance)
             {
@@ -545,6 +611,7 @@ public sealed partial class Battle
     private void Separate()
     {
         Fix minSquared = MinSeparation * MinSeparation;
+        Fix ranksSquared = RanksSeparation * RanksSeparation;
         Fix half = Fix.FromRatio(1, 2);
         Fix nudge = Fix.FromRatio(1, 20);
 
@@ -564,9 +631,16 @@ public sealed partial class Battle
                     {
                         int j = _cellItems[k];
                         if (j == i) continue;
+                        if (_anyEthereal && _units[j].Owner != unit.Owner
+                            && (_abilityByType[unit.TypeIndex] == Ability.Ethereal || _abilityByType[_units[j].TypeIndex] == Ability.Ethereal))
+                            continue;
                         FixVec2 away = unit.Position - _units[j].Position;
                         Fix d2 = away.LengthSquared;
                         if (d2 >= minSquared) continue;
+                        // Men of one squad in formation can slip past each other to reach their places.
+                        bool ranks = _units[j].Squad == unit.Squad && _squadHasFrame[unit.Squad];
+                        if (ranks && d2 >= ranksSquared) continue;
+                        Fix room = ranks ? RanksSeparation : MinSeparation;
                         if (d2 == Fix.Zero)
                         {
                             // Exactly stacked: split by id so the pair agrees on who goes where.
@@ -574,7 +648,7 @@ public sealed partial class Battle
                             continue;
                         }
                         Fix d = Fix.Sqrt(d2);
-                        push += away * ((MinSeparation - d) * half) / d;
+                        push += away * ((room - d) * half) / d;
                     }
                 }
             _push[i] = push;
@@ -604,10 +678,16 @@ public sealed partial class Battle
 
             int damage = _pendingDamage[i];
             bool struck = damage > 0;
+            if (_slowed[i])
+            {
+                _slowed[i] = false;
+                unit.SlowUntil = Tick + 1 + SlowTicks;
+            }
             if (secondMark)
             {
                 damage += bleed;
-                if (unit.Position.LengthSquared > ringSquared) damage += RingDamagePerSecond;
+                if (unit.Position.LengthSquared > ringSquared)
+                    damage += _crowBanner[unit.Owner] ? (RingDamagePerSecond + 1) / 2 : RingDamagePerSecond;
             }
             if (damage == 0) continue;
 
@@ -618,8 +698,12 @@ public sealed partial class Battle
             unit.Alive = false;
             _alive[unit.Owner]--;
             RecordDeath(i, struck ? _lastAttacker[i] : -1);
-            if (_alive[unit.Owner] == 0) _eliminatedAtTick[unit.Owner] = Tick;
+            OnDeath(i, struck ? _lastAttacker[i] : -1);
         }
+
+        ResolveWiped();
+        for (int p = 0; p < PlayerCount; p++)
+            if (_alive[p] == 0 && _eliminatedAtTick[p] < 0) _eliminatedAtTick[p] = Tick;
     }
 
     private void BuildGrid()
@@ -656,7 +740,7 @@ public sealed partial class Battle
     /// </summary>
     internal int NearestEnemy(int self, Fix maxRadius, out Fix bestDistanceSquared)
     {
-        int owner = _units[self].Owner;
+        int team = _team[_units[self].Owner];
         FixVec2 position = _units[self].Position;
         int cx = CellOf(position.X), cy = CellOf(position.Y);
         int maxRing = (maxRadius.ToInt() >> CellShift) + 1;
@@ -676,7 +760,7 @@ public sealed partial class Battle
                     for (int k = _cellStart[cell]; k < _cellStart[cell + 1]; k++)
                     {
                         int j = _cellItems[k];
-                        if (_units[j].Owner == owner) continue;
+                        if (_team[_units[j].Owner] == team) continue;
                         Fix d = (_units[j].Position - position).LengthSquared;
                         if (best < 0 || d < bestDistanceSquared || (d == bestDistanceSquared && j < best))
                         {
@@ -710,7 +794,7 @@ public sealed partial class Battle
         for (int j = 0; j < UnitCount; j++)
         {
             ref readonly Unit other = ref _units[j];
-            if (!other.Alive || other.Owner == owner) continue;
+            if (!other.Alive || _team[other.Owner] == _team[owner]) continue;
             Fix d = (other.Position - position).LengthSquared;
             if (best < 0 || d < bestDistanceSquared)
             {
@@ -741,6 +825,8 @@ public sealed partial class Battle
         Array.Resize(ref _pendingDamage, size);
         Array.Resize(ref _lastAttacker, size);
         Array.Resize(ref _push, size);
+        Array.Resize(ref _nextPosition, size);
+        Array.Resize(ref _slowed, size);
         Array.Resize(ref _cellItems, size);
         Array.Resize(ref _rank, size);
     }

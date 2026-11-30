@@ -87,31 +87,49 @@ public sealed class SimpleBot
         if (draft is null) return;
 
         PlayerState state = match.Player(player);
-        while (draft.PicksLeft > 0)
+        while (draft.PicksLeft > 0 || draft.BonusPicksLeft > 0)
         {
-            int supply = state.Roster.Sum(s => match.Data.Units[s.Unit].Supply);
+            bool bonus = draft.PicksLeft <= 0;
+            int supply = 0;
+            for (int i = 0; i < state.Roster.Count; i++) supply += match.SupplyOf(player, state.Roster[i].Unit);
             int nextCap = match.SupplyCap(player) + match.Rules.SupplyCapPerRound;
+            int common = -1;
+            for (int i = 0; i < state.Roster.Count && common < 0; i++)
+                if (match.Data.Units[state.Roster[i].Unit].Common) common = i;
 
             int best = -1, bestScore = int.MinValue;
+            bool bestSwaps = false;
             for (int i = 0; i < draft.Offers.Count; i++)
             {
-                if (draft.Taken.Contains(i)) continue;
+                if (draft.Taken.Contains(i) || (i >= draft.BonusStart) != bonus) continue;
                 Offer offer = draft.Offers[i];
-                int kind = offer.Kind switch
+                bool swaps = false;
+                int kind;
+                switch (offer.Kind)
                 {
-                    // A squad it cannot field next round is worth little.
-                    OfferKind.Recruit => supply + match.Data.Unit(offer.Id).Supply <= nextCap ? 6 : 1,
-                    OfferKind.Upgrade => 5,
-                    _ => 4,
-                };
+                    case OfferKind.Recruit:
+                    {
+                        UnitDef unit = match.Data.Unit(offer.Id);
+                        bool fits = supply + match.SupplyOf(player, match.Data.UnitIndex(offer.Id)) <= nextCap;
+                        // No room: a better unit can take a common squad's place instead.
+                        swaps = !fits && !unit.Common && common >= 0;
+                        kind = fits ? 6 : swaps ? 5 : 1;
+                        break;
+                    }
+                    case OfferKind.Upgrade: kind = 5; break;
+                    case OfferKind.Hero: kind = state.Hero is null ? 8 : 2; break;
+                    case OfferKind.Relic: kind = 6; break;
+                    default: kind = state.Doctrines.Count < match.Data.Offers.Limits.Doctrines ? 4 : -100; break;
+                }
                 int score = Array.IndexOf(GameData.Rarities, offer.Rarity) * 10 + kind + _rng.NextInt(3);
                 if (score > bestScore)
                 {
                     best = i;
                     bestScore = score;
+                    bestSwaps = swaps;
                 }
             }
-            if (best < 0 || !match.Pick(player, best)) break;
+            if (best < 0 || !match.Pick(player, best, bestSwaps ? common : -1)) break;
         }
     }
 

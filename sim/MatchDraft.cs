@@ -1,8 +1,8 @@
 namespace Crows.Sim;
 
-public enum OfferKind { Recruit, Upgrade, Doctrine }
+public enum OfferKind { Recruit, Upgrade, Doctrine, Relic, Hero }
 
-/// <summary>One card in a draft. <see cref="Id"/> is a unit, upgrade or doctrine id, by <see cref="Kind"/>.</summary>
+/// <summary>One card in a draft. <see cref="Id"/> is a unit, upgrade, doctrine, relic or hero id, by <see cref="Kind"/>.</summary>
 public sealed record Offer(OfferKind Kind, string Id, string Name, string Rarity, string Text);
 
 /// <summary>The offers one player chooses from after a battle.</summary>
@@ -17,19 +17,21 @@ public sealed class DraftSet
     /// <summary>Indexes into <see cref="Offers"/> already picked.</summary>
     public IReadOnlyList<int> Taken => TakenList;
     public int Picks => Step.Picks;
-    public int PicksLeft => Math.Min(Step.Picks, OfferList.Count) - TakenList.Count;
+    public int PicksLeft => Math.Min(Step.Picks, BonusStart) - TakenList.Count(i => i < BonusStart);
+    /// <summary>
+    /// Offers from this index on are a reward (the relics a finished Kingmaker campaign pays).
+    /// They are picked from separately and never rerolled.
+    /// </summary>
+    public int BonusStart { get; internal set; }
+    public int BonusPicksLeft { get; internal set; }
     /// <summary>Rerolls this draft grants, on top of the player's free one for the match.</summary>
     public int Rerolls { get; internal set; }
 }
 
 // The draft: what is offered after each battle and what taking it does.
-//
-// Only offers the simulation can honour are dealt. Recruits always work. Upgrades and
-// doctrines work when their effect is a plain change to a unit's numbers or to a match rule;
-// those that need abilities, faction rules or relics wait until those exist.
 public sealed partial class Match
 {
-    /// <summary>Upgrades that work today: percent of health kept, and bodies added to the squad.</summary>
+    /// <summary>Upgrades that change a unit's numbers: percent of health kept, and bodies added to the squad.</summary>
     private static readonly (string Id, int HealthPercent, int ExtraBodies)[] UnitUpgrades =
     {
         ("drilled_levy", 150, 0),
@@ -38,24 +40,25 @@ public sealed partial class Match
         ("great_wolves", 100, 4),
     };
 
-    private static readonly string[] WorkingDoctrines = { "free_company", "deep_reserves", "war_council", "quartermaster" };
-
-    public static bool UpgradeWorks(string id) => Array.Exists(UnitUpgrades, u => u.Id == id);
-    public static bool DoctrineWorks(string id) => Array.IndexOf(WorkingDoctrines, id) >= 0;
-
     public DraftSet? Draft(int player) => _drafts[player];
 
     /// <summary>True once a faction's signature rule would be switched on for this player.</summary>
     public bool HasAllegiance(int player, int faction) =>
         _players[player].Allegiance[faction] >= _data.Offers.Allegiance.PointsNeeded;
 
-    /// <summary>Takes one offer from the player's draft. Returns false if it cannot be taken.</summary>
-    public bool Pick(int player, int offerIndex)
+    /// <summary>
+    /// Takes one offer from the player's draft. A recruit may take the place of a common squad
+    /// already owned (<paramref name="replaceSquad"/> is its place in the roster), which frees
+    /// that squad's supply. Returns false if the offer cannot be taken.
+    /// </summary>
+    public bool Pick(int player, int offerIndex, int replaceSquad = -1)
     {
         Require(MatchPhase.Draft);
         DraftSet? draft = _drafts[player];
-        if (draft is null || draft.PicksLeft <= 0) return false;
+        if (draft is null) return false;
         if (offerIndex < 0 || offerIndex >= draft.OfferList.Count || draft.TakenList.Contains(offerIndex)) return false;
+        bool bonus = offerIndex >= draft.BonusStart;
+        if (bonus ? draft.BonusPicksLeft <= 0 : draft.PicksLeft <= 0) return false;
 
         PlayerState state = _players[player];
         Offer offer = draft.OfferList[offerIndex];
@@ -66,6 +69,11 @@ public sealed partial class Match
             case OfferKind.Recruit:
             {
                 UnitDef unit = _data.Unit(offer.Id);
+                if (replaceSquad >= 0)
+                {
+                    if (replaceSquad >= state.RosterList.Count || !_data.Units[state.RosterList[replaceSquad].Unit].Common) return false;
+                    state.RosterList.RemoveAt(replaceSquad);
+                }
                 state.RosterList.Add(new RosterSquad { Unit = _data.UnitIndex(offer.Id), Banner = UsualBanner(unit.Role) });
                 if (!unit.Common)
                     AddAllegiance(state, Array.IndexOf(GameData.Factions, unit.Faction), allegiance.PointsPerUnitOrDoctrine);
@@ -78,15 +86,48 @@ public sealed partial class Match
 
             case OfferKind.Doctrine:
             {
+                if (state.DoctrineList.Count >= _data.Offers.Limits.Doctrines) return false;
                 state.DoctrineList.Add(offer.Id);
                 string? faction = Array.Find(_data.Offers.Doctrines, d => d.Id == offer.Id)!.Faction;
                 if (faction is not null)
                     AddAllegiance(state, Array.IndexOf(GameData.Factions, faction), allegiance.PointsPerUnitOrDoctrine);
                 break;
             }
+
+            case OfferKind.Relic:
+                if (state.RelicList.Count >= _data.Offers.Limits.Relics) return false;
+                state.RelicList.Add(offer.Id);
+                break;
+
+            case OfferKind.Hero:
+                state.Hero = offer.Id; // an army holds one hero: a new one takes the old one's place
+                break;
         }
 
         draft.TakenList.Add(offerIndex);
+        if (bonus) draft.BonusPicksLeft--;
+        return true;
+    }
+
+    /// <summary>
+    /// Turncoat's Purse: once per match, moves everything the player has earned with one
+    /// faction they hold allegiance with to another faction. Allowed between battles.
+    /// </summary>
+    public bool ExchangeAllegiance(int player, int fromFaction, int toFaction)
+    {
+        if (Phase is not (MatchPhase.Draft or MatchPhase.Planning)) return false;
+        PlayerState state = _players[player];
+        int factions = GameData.Factions.Length;
+        if (state.TurncoatUsed || !state.RelicList.Contains("turncoats_purse")) return false;
+        if (fromFaction < 0 || fromFaction >= factions || toFaction < 0 || toFaction >= factions || fromFaction == toFaction) return false;
+        if (!HasAllegiance(player, fromFaction) || HasAllegiance(player, toFaction)) return false;
+
+        state.Allegiance[toFaction] = Math.Max(state.Allegiance[toFaction], state.Allegiance[fromFaction]);
+        state.Allegiance[fromFaction] = 0;
+        state.TurncoatUsed = true;
+        // A hero follows a faction; one left without its faction leaves.
+        if (state.Hero is not null && Array.Find(_data.Offers.Heroes, h => h.Id == state.Hero)!.Faction == GameData.Factions[fromFaction])
+            state.Hero = null;
         return true;
     }
 
@@ -127,6 +168,20 @@ public sealed partial class Match
             Rerolls = (step.Reroll ? 1 : 0) + (player.DoctrineList.Contains("quartermaster") ? 1 : 0),
         };
         FillDraft(player, draft);
+
+        // A finished Kingmaker campaign pays a choice of relics on top of the draft.
+        if (player.RelicChoiceOwed > 0 && player.RelicList.Count < _data.Offers.Limits.Relics)
+        {
+            var relics = _data.Offers.Relics.Where(r => !player.RelicList.Contains(r.Id)).ToList();
+            for (int i = 0; i < player.RelicChoiceOwed && relics.Count > 0; i++)
+            {
+                int pick = _rng.NextInt(relics.Count);
+                draft.OfferList.Add(new Offer(OfferKind.Relic, relics[pick].Id, relics[pick].Name, "rare", relics[pick].Effect));
+                relics.RemoveAt(pick);
+            }
+            draft.BonusPicksLeft = 1;
+        }
+        player.RelicChoiceOwed = 0;
         return draft;
     }
 
@@ -134,6 +189,7 @@ public sealed partial class Match
 
     private void FillDraft(PlayerState player, DraftSet draft)
     {
+        var bonus = draft.OfferList.Skip(draft.BonusStart).ToList();
         draft.OfferList.Clear();
         SealStep step = draft.Step;
         List<Candidate> pool = Candidates(player);
@@ -153,6 +209,8 @@ public sealed partial class Match
             Candidate? pick = PickCandidate(pool, draft, recruitOnly: slot == 0, rarity, onBuild, maxRarity);
             if (pick is not null) draft.OfferList.Add(pick.Offer);
         }
+        draft.BonusStart = draft.OfferList.Count;
+        draft.OfferList.AddRange(bonus);
     }
 
     /// <summary>
@@ -187,21 +245,23 @@ public sealed partial class Match
         var pool = new List<Candidate>();
         OfferFile offers = _data.Offers;
 
-        foreach (string id in _rules.UnitPool)
+        foreach (string id in _unitPool)
         {
             UnitDef unit = _data.Unit(id);
             string rarity = offers.RecruitRarityByRole[unit.Role];
             int faction = Array.IndexOf(GameData.Factions, unit.Faction);
             bool owned = player.RosterList.Any(s => _data.Units[s.Unit].Id == id);
             bool onBuild = owned || (!unit.Common && player.Allegiance[faction] > 0);
-            string text = $"A squad of {unit.SquadSize} joins you ({unit.Supply} supply)";
+            string ability = unit.Ability is null ? "" : $" {unit.Ability.Text}.";
+            string text = $"A squad of {unit.SquadSize}: {unit.Health} health, {unit.Damage} damage{(unit.Area ? " (area)" : "")}, "
+                + $"{Words(unit.Range)} range, {Words(unit.Speed)}. {SupplyOf(player.Index, _data.UnitIndex(id))} supply.{ability}";
             pool.Add(new Candidate(new Offer(OfferKind.Recruit, id, unit.Name, rarity, text), RarityIndex(rarity), onBuild));
         }
 
         // No dead cards: an upgrade is only offered for a unit you own, and never twice.
         foreach (UpgradeDef upgrade in offers.Upgrades)
         {
-            if (!UpgradeWorks(upgrade.Id) || player.UpgradeList.Contains(upgrade.Id)) continue;
+            if (player.UpgradeList.Contains(upgrade.Id)) continue;
             if (!player.RosterList.Any(s => _data.Units[s.Unit].Id == upgrade.Unit)) continue;
             string text = $"{_data.Unit(upgrade.Unit).Name}: {upgrade.Effect}";
             pool.Add(new Candidate(new Offer(OfferKind.Upgrade, upgrade.Id, upgrade.Name, upgrade.Rarity, text), RarityIndex(upgrade.Rarity), true));
@@ -210,18 +270,61 @@ public sealed partial class Match
         if (player.DoctrineList.Count < offers.Limits.Doctrines)
             foreach (DoctrineDef doctrine in offers.Doctrines)
             {
-                if (!DoctrineWorks(doctrine.Id) || player.DoctrineList.Contains(doctrine.Id)) continue;
+                if (player.DoctrineList.Contains(doctrine.Id)) continue;
+                // A doctrine that only speaks of goblins is a dead card without any.
+                if (doctrine.Id == "green_flood" && !player.RosterList.Any(s => _data.Units[s.Unit].Id.StartsWith("goblin_", StringComparison.Ordinal))) continue;
                 bool onBuild = doctrine.Faction is not null
                     && player.Allegiance[Array.IndexOf(GameData.Factions, doctrine.Faction)] > 0;
+                string text = doctrine.Faction is null ? doctrine.Effect : $"{doctrine.Effect}. Counts toward the {FactionName(doctrine.Faction)}.";
                 pool.Add(new Candidate(
-                    new Offer(OfferKind.Doctrine, doctrine.Id, doctrine.Name, doctrine.Rarity, doctrine.Effect),
+                    new Offer(OfferKind.Doctrine, doctrine.Id, doctrine.Name, doctrine.Rarity, text),
                     RarityIndex(doctrine.Rarity), onBuild));
+            }
+
+        if (player.RelicList.Count < offers.Limits.Relics)
+            foreach (RelicDef relic in offers.Relics)
+            {
+                if (player.RelicList.Contains(relic.Id)) continue;
+                pool.Add(new Candidate(new Offer(OfferKind.Relic, relic.Id, relic.Name, "rare", relic.Effect), 2, false));
+            }
+
+        // A hero rides only with a faction you hold allegiance with, and only from round 4.
+        if (Round >= offers.HeroFromRound)
+            foreach (HeroDef hero in offers.Heroes)
+            {
+                if (player.Hero == hero.Id || !HasAllegiance(player.Index, Array.IndexOf(GameData.Factions, hero.Faction))) continue;
+                string text = $"A hero joins one banner. {hero.Aura}." + (player.Hero is null ? "" : " Takes the place of your present hero.");
+                pool.Add(new Candidate(new Offer(OfferKind.Hero, hero.Id, hero.Name, "rare", text), 2, true));
             }
 
         return pool;
     }
 
     private static int RarityIndex(string rarity) => Array.IndexOf(GameData.Rarities, rarity);
+
+    public static string FactionName(string faction) => faction switch
+    {
+        "crown" => "Crown",
+        "grave" => "Grave",
+        "horde" => "Horde",
+        _ => faction,
+    };
+
+    private static string Words(UnitRange range) => range switch
+    {
+        UnitRange.Melee => "melee",
+        UnitRange.Short => "short",
+        UnitRange.Long => "long",
+        _ => "very long",
+    };
+
+    private static string Words(UnitSpeed speed) => speed switch
+    {
+        UnitSpeed.Slow => "slow",
+        UnitSpeed.Medium => "medium speed",
+        UnitSpeed.Fast => "fast",
+        _ => "very fast",
+    };
 
     /// <summary>
     /// Adds allegiance points. A player may hold at most two allegiances, so points toward a
@@ -240,10 +343,12 @@ public sealed partial class Match
     public UnitDef EffectiveUnit(PlayerState player, UnitDef unit)
     {
         int health = unit.Health, size = unit.SquadSize, damage = unit.Damage;
+        var carried = new List<string>();
 
         foreach (string owned in player.UpgradeList)
         {
             if (Array.Find(_data.Offers.Upgrades, u => u.Id == owned)?.Unit != unit.Id) continue;
+            carried.Add(owned);
             var effect = Array.Find(UnitUpgrades, u => u.Id == owned);
             if (effect.Id is null) continue;
             health = health * effect.HealthPercent / 100;
@@ -258,6 +363,6 @@ public sealed partial class Match
             damage = (damage * 125 + 50) / 100;
         }
 
-        return unit with { Health = health, SquadSize = size, Damage = damage };
+        return unit with { Health = health, SquadSize = size, Damage = damage, Upgrades = carried.Count == 0 ? unit.Upgrades : carried.ToArray() };
     }
 }

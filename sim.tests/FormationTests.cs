@@ -68,7 +68,7 @@ public class FormationTests
     [Fact]
     public void A_wedge_marches_point_first()
     {
-        var battle = March(Formation.Wedge);
+        var battle = March(Formation.Wedge, 220);
         // Player 0 marches from +x toward the centre, so the smallest x is the front.
         var xs = new List<Fix>();
         foreach (var unit in battle.Units)
@@ -102,7 +102,7 @@ public class FormationTests
         {
             var battle = new Battle(Game.Units, 3);
             battle.AddSquad(0, 1, Game.UnitIndex("longbowmen"), battle.Home(0));
-            battle.AddSquad(1, 1, Game.UnitIndex("men_at_arms"), battle.Home(0) + FixVec2.FromInts(-14, 0));
+            battle.AddSquad(1, 1, Game.UnitIndex("troll"), battle.Home(0) + FixVec2.FromInts(-14, 0));
             battle.QueueOrder(0, 1, Order.Hold, Direction.Ahead);
             battle.QueueOrder(1, 1, Order.Hold, Direction.Ahead);
             battle.QueueFormation(1, 1, formation);
@@ -114,7 +114,7 @@ public class FormationTests
             return health;
         }
 
-        int full = 12 * Game.Unit("men_at_arms").Health;
+        int full = Game.Unit("troll").Health;
         int lostInLine = full - HealthLeft(Formation.Line);
         int lostInWall = full - HealthLeft(Formation.ShieldWall);
         Assert.True(lostInLine > 0);

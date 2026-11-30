@@ -22,7 +22,11 @@ public sealed record UnitDef(
     UnitRange Range,
     UnitSpeed Speed,
     string[] Tags,
-    AbilityDef? Ability);
+    AbilityDef? Ability)
+{
+    /// <summary>Ids of the upgrades this unit carries for the player fielding it. Never set in the data file.</summary>
+    public string[] Upgrades { get; init; } = Array.Empty<string>();
+}
 
 public sealed record MissionDef(
     string Id,

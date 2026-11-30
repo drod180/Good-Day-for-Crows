@@ -8,10 +8,18 @@ using Crows.Sim;
 //
 //   botrunner match [players=2] [matches=20] [seed=1] [dataDir]
 //       Plays whole matches between bots and writes one CSV line per match.
+//
+//   botrunner mirror [battles=200] [unit,unit,...]
+//       Fights the same army against itself from both seats. A fair field splits the wins evenly.
 
 if (args.Length > 0 && args[0] == "match")
 {
     RunMatches(args);
+    return;
+}
+if (args.Length > 0 && args[0] == "mirror")
+{
+    RunMirror(args);
     return;
 }
 
@@ -102,6 +110,34 @@ static void RunMatches(string[] args)
     Console.Error.WriteLine($"{matches} matches in {clock.Elapsed.TotalSeconds:0.0} s, {totalRounds / (double)matches:0.0} rounds on average");
     for (int p = 0; p < players; p++) Console.Error.WriteLine($"  player {p} won {wins[p]}");
     if (wins[players] > 0) Console.Error.WriteLine($"  no winner in {wins[players]}");
+}
+
+static void RunMirror(string[] args)
+{
+    int battles = args.Length > 1 ? int.Parse(args[1]) : 200;
+    string[] army = args.Length > 2 ? args[2].Split(',') : new[] { "levy_spearmen", "bone_thralls", "goblin_rabble" };
+    var game = GameData.Load(FindData());
+    var wins = new int[3];
+    long ticks = 0;
+    for (int n = 0; n < battles; n++)
+    {
+        var battle = new Battle(game.Units, (ulong)n + 1);
+        bool swap = args.Length > 3;
+        for (int q = 0; q < 2; q++)
+        {
+            int p = swap ? 1 - q : q;
+            FixVec2 home = battle.Home(p);
+            FixVec2 facing = (FixVec2.Zero - home) / home.Length;
+            var across = new FixVec2(facing.Y, -facing.X);
+            for (int s = 0; s < army.Length; s++)
+                battle.AddSquad(p, s % 3, game.UnitIndex(army[s]), home + facing * Fix.FromInt((1 - s % 3) * 5) + across * Fix.FromInt((s / 3) * 6));
+            for (int b = 0; b < 3; b++) battle.QueueOrder(p, b, Order.Advance, Direction.Ahead);
+        }
+        while (battle.Winner is null && battle.Tick < 6000) battle.Step();
+        wins[battle.Winner is int w && w >= 0 ? w : 2]++;
+        ticks += battle.Tick;
+    }
+    Console.WriteLine($"{string.Join(",", army)}: seat 0 won {wins[0]}, seat 1 won {wins[1]}, nobody {wins[2]}, mean length {ticks / battles / 20.0:0.0} s");
 }
 
 static string FindData()

@@ -26,15 +26,17 @@ public sealed class MatchRules
     /// <summary>A battle that somehow outlives this is called a draw.</summary>
     public int MaxBattleSeconds { get; init; } = 300;
 
-    /// <summary>Units that can be recruited. The default is the first playable roster of 8.</summary>
-    public string[] UnitPool { get; init; } =
-    {
-        "levy_spearmen", "bone_thralls", "goblin_rabble",
-        "men_at_arms", "longbowmen", "orc_warriors", "goblin_slingers", "troll",
-    };
+    /// <summary>Units that can be recruited; null means every unit in the data.</summary>
+    public string[]? UnitPool { get; init; }
 
-    /// <summary>Missions never offered. Kingmaker pays a relic, and relics are not built yet.</summary>
-    public string[] ExcludedMissions { get; init; } = { "kingmaker" };
+    /// <summary>Missions never offered.</summary>
+    public string[] ExcludedMissions { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// One team number per player for a team match, or null for a free-for-all. Team-mates
+    /// never fight each other, and the match ends when one team's bases are all that stand.
+    /// </summary>
+    public int[]? Teams { get; init; }
 }
 
 public sealed class RosterSquad
@@ -63,6 +65,13 @@ public sealed class DeployPlan
     public Order[] Orders { get; init; } = { Order.Advance, Order.Advance, Order.Advance };
     public Direction[] Directions { get; init; } = { Direction.Ahead, Direction.Ahead, Direction.Ahead };
     public Formation[] Formations { get; init; } = { Formation.Line, Formation.Line, Formation.Line };
+    /// <summary>
+    /// Where each banner forms up in the deployment zone: row * 3 + column, rows running front,
+    /// middle, rear and columns left, centre, right as seen from the base.
+    /// </summary>
+    public int[] Slots { get; init; } = { 1, 4, 7 };
+    /// <summary>The banner the hero rides with, if the player has one.</summary>
+    public int HeroBanner { get; init; } = 1;
 }
 
 public sealed record RoundResult(int Round, int Seals, int BaseDamage, bool WonBattle, IReadOnlyList<MissionResult> Missions);
@@ -72,6 +81,7 @@ public sealed class PlayerState
     internal readonly List<RosterSquad> RosterList = new();
     internal readonly List<string> UpgradeList = new();
     internal readonly List<string> DoctrineList = new();
+    internal readonly List<string> RelicList = new();
     internal readonly List<ActiveMission> MissionList = new();
     internal readonly List<string> CampaignsDone = new();
     internal int[] Allegiance = Array.Empty<int>();
@@ -82,10 +92,17 @@ public sealed class PlayerState
     /// <summary>The round in which this player's base fell, or -1.</summary>
     public int OutInRound { get; internal set; } = -1;
     public bool IsOut => OutInRound >= 0;
+    public int Team { get; internal init; }
+    /// <summary>The id of the hero riding with this army, or null.</summary>
+    public string? Hero { get; internal set; }
+    public bool TurncoatUsed { get; internal set; }
+    /// <summary>Relic offers owed for a finished Kingmaker campaign, dealt with the next draft.</summary>
+    internal int RelicChoiceOwed;
 
     public IReadOnlyList<RosterSquad> Roster => RosterList;
     public IReadOnlyList<string> Upgrades => UpgradeList;
     public IReadOnlyList<string> Doctrines => DoctrineList;
+    public IReadOnlyList<string> Relics => RelicList;
     public IReadOnlyList<ActiveMission> Missions => MissionList;
     public IReadOnlyList<string> CompletedCampaigns => CampaignsDone;
 
@@ -111,6 +128,7 @@ public sealed partial class Match
     private readonly DraftSet?[] _drafts;
     private readonly RoundResult?[] _results;
     private readonly int[] _playerToSeat;
+    private readonly string[] _unitPool;
     private int[] _seatToPlayer = Array.Empty<int>();
 
     public int Round { get; private set; }
@@ -134,6 +152,9 @@ public sealed partial class Match
         _drafts = new DraftSet?[players];
         _results = new RoundResult?[players];
         _playerToSeat = new int[players];
+        _unitPool = _rules.UnitPool ?? data.Units.Select(u => u.Id).ToArray();
+        if (_rules.Teams is not null && _rules.Teams.Length != players)
+            throw new ArgumentException("One team number per player.", nameof(rules));
 
         for (int p = 0; p < players; p++)
         {
@@ -143,11 +164,12 @@ public sealed partial class Match
                 BaseHealth = _rules.BaseHealth,
                 FreeRerolls = _rules.FreeRerollsPerMatch,
                 Allegiance = new int[GameData.Factions.Length],
+                Team = _rules.Teams is null ? p : _rules.Teams[p],
             };
 
             // Everyone starts with the common pool: one squad of each chaff unit, one per banner.
             int banner = 0;
-            foreach (string id in _rules.UnitPool)
+            foreach (string id in _unitPool)
             {
                 if (!data.Unit(id).Common) continue;
                 player.RosterList.Add(new RosterSquad { Unit = data.UnitIndex(id), Banner = banner % Sim.Battle.BannersPerPlayer });
@@ -178,6 +200,43 @@ public sealed partial class Match
     }
 
     public int PlayersStanding => _players.Count(p => !p.IsOut);
+
+    /// <summary>Teams with at least one base standing. In a free-for-all every player is a team.</summary>
+    public int TeamsStanding => _players.Where(p => !p.IsOut).Select(p => p.Team).Distinct().Count();
+
+    public bool IsTeamMatch => _rules.Teams is not null;
+
+    /// <summary>What a squad of this unit costs this player to field.</summary>
+    public int SupplyOf(int player, int unit) =>
+        _data.Units[unit].Id.StartsWith("goblin_", StringComparison.Ordinal) && _players[player].DoctrineList.Contains("green_flood")
+            ? 1 : _data.Units[unit].Supply;
+
+    /// <summary>The factions whose rule is switched on for this player: none, one (sworn) or two (split).</summary>
+    public IReadOnlyList<int> Allegiances(int player)
+    {
+        var held = new List<int>();
+        for (int f = 0; f < GameData.Factions.Length; f++)
+            if (HasAllegiance(player, f)) held.Add(f);
+        return held;
+    }
+
+    /// <summary>
+    /// With the Spies doctrine: the shape of each mission the neighbours to the left and right
+    /// took this round, by player. Empty without it, or outside a battle.
+    /// </summary>
+    public IReadOnlyList<(int Player, string Shape)> SpiedMissions(int player)
+    {
+        var seen = new List<(int, string)>();
+        if (Battle is null || _playerToSeat[player] < 0 || !_players[player].DoctrineList.Contains("spies")) return seen;
+        int seats = _seatToPlayer.Length, seat = _playerToSeat[player];
+        foreach (int neighbour in new[] { (seat - 1 + seats) % seats, (seat + 1) % seats }.Distinct())
+        {
+            int other = _seatToPlayer[neighbour];
+            if (other == player) continue;
+            foreach (ActiveMission mission in _players[other].MissionList) seen.Add((other, mission.Def.Shape));
+        }
+        return seen;
+    }
 
     /// <summary>This player's seat in the current battle, or -1 if they are not in it.</summary>
     public int SeatOf(int player) => Battle is null ? -1 : _playerToSeat[player];
@@ -244,14 +303,16 @@ public sealed partial class Match
         PlayerState state = _players[player];
         int banners = Sim.Battle.BannersPerPlayer;
         if (plan.Banners.Length != state.RosterList.Count) throw new ArgumentException("One banner entry per roster squad.", nameof(plan));
-        if (plan.Orders.Length != banners || plan.Directions.Length != banners || plan.Formations.Length != banners)
-            throw new ArgumentException("One order, direction and formation per banner.", nameof(plan));
+        if (plan.Orders.Length != banners || plan.Directions.Length != banners || plan.Formations.Length != banners || plan.Slots.Length != banners)
+            throw new ArgumentException("One order, direction, formation and slot per banner.", nameof(plan));
+        if (plan.Slots.Any(slot => slot < 0 || slot > 8) || plan.HeroBanner < 0 || plan.HeroBanner >= banners)
+            throw new ArgumentException("Slots are 0 to 8 and the hero rides with banner 0 to 2.", nameof(plan));
 
         int supply = 0;
         for (int i = 0; i < plan.Banners.Length; i++)
         {
             if (plan.Banners[i] < -1 || plan.Banners[i] >= banners) throw new ArgumentException("Banners are 0 to 2, or -1.", nameof(plan));
-            if (plan.Banners[i] >= 0) supply += _data.Units[state.RosterList[i].Unit].Supply;
+            if (plan.Banners[i] >= 0) supply += SupplyOf(player, state.RosterList[i].Unit);
         }
         if (supply > SupplyCap(player)) throw new ArgumentException($"{supply} supply is over the cap of {SupplyCap(player)}.", nameof(plan));
         if (supply == 0) throw new ArgumentException("An army needs at least one squad.", nameof(plan));
@@ -276,7 +337,7 @@ public sealed partial class Match
         int left = SupplyCap(player);
         foreach (int i in order)
         {
-            int supply = _data.Units[state.RosterList[i].Unit].Supply;
+            int supply = SupplyOf(player, state.RosterList[i].Unit);
             if (supply > left) continue;
             banners[i] = state.RosterList[i].Banner;
             left -= supply;
@@ -295,29 +356,69 @@ public sealed partial class Match
         for (int seat = 0; seat < _seatToPlayer.Length; seat++) _playerToSeat[_seatToPlayer[seat]] = seat;
 
         // Upgrades change a unit for one player only, so each seat gets its own copy of the types it fields.
+        int seats = _seatToPlayer.Length;
         var defs = new List<UnitDef>();
-        var typeOf = new int[_seatToPlayer.Length][];
-        var plans = new DeployPlan[_seatToPlayer.Length];
-        for (int seat = 0; seat < _seatToPlayer.Length; seat++)
+        var typeOf = new int[seats][];
+        var plans = new DeployPlan[seats];
+        var setups = new SeatSetup[seats];
+        var heroType = new int[seats];
+
+        for (int seat = 0; seat < seats; seat++)
         {
             int p = _seatToPlayer[seat];
+            PlayerState player = _players[p];
             plans[seat] = _plans[p] ?? DefaultDeployment(p);
             typeOf[seat] = new int[_data.Units.Length];
             Array.Fill(typeOf[seat], -1);
+
+            int TypeFor(int unit)
+            {
+                if (typeOf[seat][unit] < 0)
+                {
+                    typeOf[seat][unit] = defs.Count;
+                    defs.Add(EffectiveUnit(player, _data.Units[unit]) with { Supply = SupplyOf(p, unit) });
+                }
+                return typeOf[seat][unit];
+            }
+
+            bool necromancer = false;
             for (int i = 0; i < plans[seat].Banners.Length; i++)
             {
-                int unit = _players[p].RosterList[i].Unit;
-                if (plans[seat].Banners[i] < 0 || typeOf[seat][unit] >= 0) continue;
-                typeOf[seat][unit] = defs.Count;
-                defs.Add(EffectiveUnit(_players[p], _data.Units[unit]));
+                if (plans[seat].Banners[i] < 0) continue;
+                TypeFor(player.RosterList[i].Unit);
+                necromancer |= _data.Units[player.RosterList[i].Unit].Id == "necromancer";
             }
+
+            var held = Allegiances(p);
+            var setup = new SeatSetup
+            {
+                Team = player.Team,
+                Doctrines = player.DoctrineList.ToArray(),
+                Relics = player.RelicList.ToArray(),
+                Hero = player.Hero,
+            };
+            foreach (int faction in held) setup.Faction[faction] = held.Count == 1 ? 2 : 1;
+
+            // The dead rise as this player's own bone thralls and grave guard, upgrades and all.
+            bool raises = setup.Faction[1] > 0 || necromancer || player.Hero == "the_grave_warden"
+                || player.DoctrineList.Contains("the_dead_dont_rest");
+            if (raises) setup.ThrallType = TypeFor(_data.UnitIndex("bone_thralls"));
+            if (necromancer) setup.GraveGuardType = TypeFor(_data.UnitIndex("grave_guard"));
+
+            heroType[seat] = -1;
+            if (player.Hero is not null)
+            {
+                heroType[seat] = defs.Count;
+                defs.Add(HeroUnit(Array.Find(_data.Offers.Heroes, h => h.Id == player.Hero)!));
+            }
+            setups[seat] = setup;
         }
 
         ulong battleSeed = ((ulong)_rng.NextUInt() << 32) | _rng.NextUInt();
-        var battle = new Battle(defs, battleSeed, _seatToPlayer.Length);
+        var battle = new Battle(defs, battleSeed, seats, setups);
         Battle = battle;
 
-        for (int seat = 0; seat < _seatToPlayer.Length; seat++)
+        for (int seat = 0; seat < seats; seat++)
         {
             int p = _seatToPlayer[seat];
             DeployPlan plan = plans[seat];
@@ -327,17 +428,20 @@ public sealed partial class Match
 
             for (int banner = 0; banner < Sim.Battle.BannersPerPlayer; banner++)
             {
+                // The slot gives the banner's place in the zone; its squads stand side by side there.
+                int row = plan.Slots[banner] / 3, column = plan.Slots[banner] % 3;
+                FixVec2 centre = home + facing * Fix.FromInt((1 - row) * 5) + across * Fix.FromInt((1 - column) * 7);
                 int inBanner = plan.Banners.Count(b => b == banner);
                 int placed = 0;
                 for (int i = 0; i < plan.Banners.Length; i++)
                 {
                     if (plan.Banners[i] != banner) continue;
-                    // Vanguard in front, reserve behind, squads side by side within the deployment zone.
-                    Fix depth = Fix.FromInt((1 - banner) * 5);
                     Fix lateral = Fix.FromInt(Math.Clamp((2 * placed - (inBanner - 1)) * 3, -8, 8));
-                    battle.AddSquad(seat, banner, typeOf[seat][_players[p].RosterList[i].Unit], home + facing * depth + across * lateral);
+                    battle.AddSquad(seat, banner, typeOf[seat][_players[p].RosterList[i].Unit], centre + across * lateral);
                     placed++;
                 }
+                if (heroType[seat] >= 0 && plan.HeroBanner == banner)
+                    battle.AddHero(seat, banner, heroType[seat], centre - facing * Fix.FromInt(2));
 
                 OpeningOrder(p, plan, banner, out Order order, out Direction direction);
                 battle.QueueOrder(seat, banner, order, direction);
@@ -348,6 +452,12 @@ public sealed partial class Match
         Phase = MatchPhase.Battle;
     }
 
+    /// <summary>A hero as a soldier: one tough fighter who rides with a banner.</summary>
+    public static UnitDef HeroUnit(HeroDef hero) => new(
+        hero.Id, hero.Name, hero.Faction, "line", false, 1, 0, 160, 12, false, UnitRange.Melee,
+        hero.Id is "the_lance_captain" or "the_beastmaster" ? UnitSpeed.Fast : UnitSpeed.Medium,
+        new[] { "hero" }, null);
+
     /// <summary>
     /// Queues an order for the next command beat. Returns false, and queues nothing, if one of
     /// the player's missions forbids it.
@@ -355,6 +465,7 @@ public sealed partial class Match
     public bool QueueOrder(int player, int banner, Order order, Direction direction)
     {
         Require(MatchPhase.Battle);
+        if (_playerToSeat[player] < 0 || banner < 0 || banner >= Sim.Battle.BannersPerPlayer) return false;
         if (!OrderAllowed(player, order, direction)) return false;
         Battle!.QueueOrder(_playerToSeat[player], banner, order, direction);
         return true;
@@ -364,6 +475,7 @@ public sealed partial class Match
     public bool QueueFormation(int player, int banner, Formation formation)
     {
         Require(MatchPhase.Battle);
+        if (_playerToSeat[player] < 0 || banner < 0 || banner >= Sim.Battle.BannersPerPlayer) return false;
         if (_players[player].MissionList.Any(m => m.Def.Lock == "no_formation_change")) return false;
         Battle!.QueueFormation(_playerToSeat[player], banner, formation);
         return true;
@@ -405,7 +517,11 @@ public sealed partial class Match
     {
         Battle battle = Battle!;
         int winnerSeat = battle.Winner ?? -1;
-        int survivors = winnerSeat >= 0 ? (int)(battle.AliveValue(winnerSeat) / battle.ValueScale) : 0;
+        bool Won(int seat) => winnerSeat >= 0 && battle.Team(seat) == battle.Team(winnerSeat);
+        long alive = 0;
+        for (int seat = 0; seat < _seatToPlayer.Length; seat++)
+            if (Won(seat)) alive += battle.AliveValue(seat);
+        int survivors = (int)(alive / battle.ValueScale);
 
         for (int seat = 0; seat < _seatToPlayer.Length; seat++)
         {
@@ -417,6 +533,9 @@ public sealed partial class Match
             {
                 if (mission.Def.Shape == "campaign") continue;
                 MissionResult result = MissionScoring.Score(mission.Def, battle, seat, mission.Direction);
+                // Gambler's Seal: a failed all-or-nothing mission still pays one seal.
+                if (result.Seals == 0 && mission.Def.Shape == "all_or_nothing" && player.RelicList.Contains("gamblers_seal"))
+                    result = result with { Seals = 1 };
                 results.Add(result);
                 seals += result.Seals;
             }
@@ -438,22 +557,22 @@ public sealed partial class Match
             }
 
             int damage = 0;
-            if (seat != winnerSeat)
+            if (!Won(seat))
             {
                 int mine = battle.EliminatedAtTick(seat);
                 int later = 0;
                 for (int other = 0; other < _seatToPlayer.Length; other++)
-                    if (other != seat && other != winnerSeat && mine >= 0 && battle.EliminatedAtTick(other) > mine) later++;
+                    if (other != seat && !Won(other) && mine >= 0 && battle.EliminatedAtTick(other) > mine) later++;
 
                 damage = _rules.BaseDamageFlat + _rules.BaseDamagePerRound * Round + survivors + _rules.BaseDamagePerLaterArmy * later;
                 player.BaseHealth -= damage;
                 if (player.BaseHealth <= 0) player.OutInRound = Round;
             }
 
-            _results[player.Index] = new RoundResult(Round, seals, damage, seat == winnerSeat, results);
+            _results[player.Index] = new RoundResult(Round, seals, damage, Won(seat), results);
         }
 
-        if (PlayersStanding <= 1)
+        if (TeamsStanding <= 1)
         {
             Phase = MatchPhase.Finished;
             return;
@@ -480,7 +599,7 @@ public sealed partial class Match
                 for (int s = 0; s < battle.SquadCount; s++)
                 {
                     SquadRecord squad = battle.Squad(s);
-                    if (squad.Owner != seat) continue;
+                    if (squad.Owner != seat || squad.Extra) continue;
                     int unit = _data.UnitIndex(battle.Defs[squad.TypeIndex].Id);
                     fielded[unit] = true;
                     survived[unit] |= squad.Alive > 0;
@@ -517,10 +636,14 @@ public sealed partial class Match
                 int unit = campaign.Streaks is null ? -1 : Array.IndexOf(campaign.Streaks, campaign.Streaks.Max());
                 if (unit < 0) break;
                 UpgradeDef? upgrade = Array.Find(_data.Offers.Upgrades, u =>
-                    u.Unit == _data.Units[unit].Id && UpgradeWorks(u.Id) && !player.UpgradeList.Contains(u.Id));
+                    u.Unit == _data.Units[unit].Id && !player.UpgradeList.Contains(u.Id));
                 if (upgrade is not null) player.UpgradeList.Add(upgrade.Id);
                 break;
             }
+
+            case "relic_choice":
+                player.RelicChoiceOwed = reward.Count ?? 3;
+                break;
         }
     }
 
@@ -579,7 +702,7 @@ public sealed partial class Match
                 "own_ranged" => Owns(player, "ranged"),
                 "own_heavy" => Owns(player, "heavy"),
                 "enemy_owns_heavy" => _players.Any(other => other != player && !other.IsOut && Owns(other, "heavy")),
-                "players_3_plus" => PlayersStanding >= 3,
+                "players_3_plus" => TeamsStanding >= 3,
                 _ => false,
             };
             if (!met) return false;
@@ -625,6 +748,85 @@ public sealed partial class Match
         foreach (T step in steps)
             if (from(step) <= value) found = step;
         return found;
+    }
+
+    /// <summary>
+    /// FNV-1a hash of everything the match has decided so far, the current battle included.
+    /// Two machines playing the same match must agree on it at every step.
+    /// </summary>
+    public ulong StateHash()
+    {
+        ulong hash = 14695981039346656037UL;
+        void Add(ulong value)
+        {
+            for (int shift = 0; shift < 64; shift += 8)
+            {
+                hash ^= (value >> shift) & 0xFF;
+                hash = unchecked(hash * 1099511628211UL);
+            }
+        }
+        void AddText(string? text)
+        {
+            if (text is null) { Add(0); return; }
+            Add((ulong)text.Length + 1);
+            foreach (char c in text) Add(c);
+        }
+
+        Add((ulong)Round);
+        Add((ulong)Phase);
+        Add(_rng.State);
+        foreach (PlayerState player in _players)
+        {
+            Add((ulong)player.BaseHealth);
+            Add((ulong)player.FreeRerolls);
+            Add((ulong)player.OutInRound);
+            Add(player.TurncoatUsed ? 1UL : 0UL);
+            Add((ulong)player.RelicChoiceOwed);
+            AddText(player.Hero);
+            foreach (int points in player.Allegiance) Add((ulong)points);
+            Add((ulong)player.RosterList.Count);
+            foreach (RosterSquad squad in player.RosterList) Add((ulong)(squad.Unit * 4 + squad.Banner));
+            foreach (var list in new[] { player.UpgradeList, player.DoctrineList, player.RelicList, player.CampaignsDone })
+            {
+                Add((ulong)list.Count);
+                foreach (string id in list) AddText(id);
+            }
+            Add((ulong)player.MissionList.Count);
+            foreach (ActiveMission mission in player.MissionList)
+            {
+                AddText(mission.Def.Id);
+                Add((ulong)mission.Direction);
+                Add((ulong)mission.Progress);
+                Add((ulong)mission.TakenInRound);
+                if (mission.Streaks is not null) foreach (int streak in mission.Streaks) Add((ulong)streak);
+            }
+
+            int p = player.Index;
+            foreach (MissionDef offer in _missionOffers[p]) AddText(offer.Id);
+            if (_plans[p] is DeployPlan plan)
+            {
+                foreach (int banner in plan.Banners) Add((ulong)banner);
+                for (int b = 0; b < plan.Orders.Length; b++)
+                    Add((ulong)plan.Orders[b] | (ulong)plan.Directions[b] << 8 | (ulong)plan.Formations[b] << 16 | (ulong)plan.Slots[b] << 24);
+                Add((ulong)plan.HeroBanner);
+            }
+            if (_drafts[p] is DraftSet draft)
+            {
+                Add((ulong)draft.Seals);
+                Add((ulong)draft.Rerolls);
+                Add((ulong)draft.BonusStart);
+                Add((ulong)draft.BonusPicksLeft);
+                foreach (Offer offer in draft.OfferList) AddText(offer.Id);
+                foreach (int taken in draft.TakenList) Add((ulong)taken);
+            }
+            if (_results[p] is RoundResult result)
+            {
+                Add((ulong)result.Seals);
+                Add((ulong)result.BaseDamage);
+            }
+        }
+        if (Battle is not null) Add(Battle.StateHash());
+        return hash;
     }
 
     /// <summary>Puts chosen missions on offer so a test can take them.</summary>

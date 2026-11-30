@@ -25,6 +25,7 @@ public sealed partial class Battle
     private FixVec2[] _squadAnchor = new FixVec2[32];
     private FixVec2[] _squadFacing = new FixVec2[32];
     private bool[] _squadHasFrame = new bool[32];
+    private Fix[] _squadDepthBias = new Fix[32];
 
     /// <summary>Each living soldier's place in its squad this tick, counted in id order.</summary>
     private int[] _rank = new int[256];
@@ -156,8 +157,21 @@ public sealed partial class Battle
             if (distance <= MarchLead) continue; // on top of the goal: nothing to face
 
             FixVec2 facing = delta / distance;
+            // A wedge has more men behind its middle than ahead of it. Its places are shifted so
+            // that they centre on the squad, or it would march slower than a line.
+            Fix bias = Fix.Zero;
+            if (banner.Formation == Formation.Wedge)
+            {
+                for (int rank = 0; rank < alive; rank++)
+                {
+                    SlotOffset(Formation.Wedge, rank, alive, out _, out Fix depth);
+                    bias += depth;
+                }
+                bias /= Fix.FromInt(alive);
+            }
+            _squadDepthBias[s] = bias;
             _squadFacing[s] = facing;
-            _squadAnchor[s] = centre + facing * lead;
+            _squadAnchor[s] = centre + facing * (lead - bias);
             _squadHasFrame[s] = true;
         }
     }
@@ -193,8 +207,18 @@ public sealed partial class Battle
         Array.Resize(ref _squadAnchor, size);
         Array.Resize(ref _squadFacing, size);
         Array.Resize(ref _squadHasFrame, size);
+        Array.Resize(ref _squadDepthBias, size);
         Array.Resize(ref _squadAlive, size);
         Array.Resize(ref _squadDestroyedTick, size);
         Array.Resize(ref _squadDestroyedBy, size);
+        Array.Resize(ref _squadSize, size);
+        Array.Resize(ref _squadExtra, size);
+        Array.Resize(ref _squadDeathlessUsed, size);
+        Array.Resize(ref _aegisUntil, size);
+        Array.Resize(ref _fightA, size);
+        Array.Resize(ref _fightATick, size);
+        Array.Resize(ref _fightB, size);
+        Array.Resize(ref _fightBTick, size);
+        Array.Resize(ref _squadLastDeath, size);
     }
 }

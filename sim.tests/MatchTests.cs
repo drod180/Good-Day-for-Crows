@@ -264,17 +264,21 @@ public class MatchTests
                         switch (offer.Kind)
                         {
                             case OfferKind.Recruit:
-                                Assert.Contains(offer.Id, match.Rules.UnitPool);
+                                Assert.Contains(Game.Units, u => u.Id == offer.Id);
                                 break;
                             case OfferKind.Upgrade:
                                 UpgradeDef upgrade = Array.Find(Game.Offers.Upgrades, u => u.Id == offer.Id)!;
-                                Assert.True(Match.UpgradeWorks(offer.Id));
                                 Assert.DoesNotContain(offer.Id, player.Upgrades);
                                 Assert.Contains(player.Roster, s => Game.Units[s.Unit].Id == upgrade.Unit);
                                 break;
-                            default:
-                                Assert.True(Match.DoctrineWorks(offer.Id));
+                            case OfferKind.Doctrine:
                                 Assert.DoesNotContain(offer.Id, player.Doctrines);
+                                break;
+                            case OfferKind.Relic:
+                                Assert.DoesNotContain(offer.Id, player.Relics);
+                                break;
+                            case OfferKind.Hero:
+                                Assert.NotEqual(offer.Id, player.Hero);
                                 break;
                         }
                     }
