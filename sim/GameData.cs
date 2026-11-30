@@ -34,7 +34,15 @@ public sealed record MissionDef(
     string[]? Parts,
     int? Target,
     string[] Needs,
-    string? Lock);
+    string? Lock,
+    MissionReward? Reward = null);
+
+public sealed record MissionReward(string Type, string? Faction, int? Count);
+public sealed record SlotStep(int FromRound, int Slots);
+public sealed record SealStep(int MinSeals, int Offers, int Picks, string MaxRarity, bool RarityBump, bool Reroll, bool GuaranteedRare);
+public sealed record OfferLimits(int Doctrines, int Relics, int Heroes);
+public sealed record RarityOdds(int FromRound, int Common, int Uncommon, int Rare);
+public sealed record AllegianceRules(int PointsNeeded, int PointsPerUnitOrDoctrine, int PointsPerCampaign, int MaxAllegiances);
 
 public sealed record UpgradeDef(string Id, string Name, string Unit, string Effect, string Rarity);
 public sealed record DoctrineDef(string Id, string Name, string? Faction, string Effect, string Rarity);
@@ -42,8 +50,25 @@ public sealed record RelicDef(string Id, string Name, string Effect);
 public sealed record HeroDef(string Id, string Name, string Faction, string Aura);
 
 public sealed record UnitFile(int Version, UnitDef[] Units);
-public sealed record MissionFile(int Version, MissionDef[] Missions);
-public sealed record OfferFile(int Version, UpgradeDef[] Upgrades, DoctrineDef[] Doctrines, RelicDef[] Relics, HeroDef[] Heroes);
+public sealed record MissionFile(
+    int Version,
+    SlotStep[] SlotsByRound,
+    int ExtraOffersBeyondSlots,
+    SealStep[] SealLadder,
+    MissionDef[] Missions);
+
+public sealed record OfferFile(
+    int Version,
+    OfferLimits Limits,
+    int OnBuildShare,
+    int HeroFromRound,
+    RarityOdds[] RarityOdds,
+    Dictionary<string, string> RecruitRarityByRole,
+    AllegianceRules Allegiance,
+    UpgradeDef[] Upgrades,
+    DoctrineDef[] Doctrines,
+    RelicDef[] Relics,
+    HeroDef[] Heroes);
 
 /// <summary>Everything loaded from the data folder. Loaded once at match start.</summary>
 public sealed class GameData
@@ -55,6 +80,7 @@ public sealed class GameData
 
     public required UnitDef[] Units { get; init; }
     public required MissionDef[] Missions { get; init; }
+    public required MissionFile MissionRules { get; init; }
     public required OfferFile Offers { get; init; }
 
     private static readonly JsonSerializerOptions Options = new()
@@ -68,6 +94,7 @@ public sealed class GameData
         var data = new GameData
         {
             Units = Read<UnitFile>(dataDirectory, "units.json").Units,
+            MissionRules = Read<MissionFile>(dataDirectory, "missions.json"),
             Missions = Read<MissionFile>(dataDirectory, "missions.json").Missions,
             Offers = Read<OfferFile>(dataDirectory, "offers.json"),
         };
@@ -123,6 +150,31 @@ public sealed class GameData
                 problems.Add($"mission {m.Id}: multi-part missions need at least 2 parts");
             if (m.Shape == "campaign" && m.Target is null) problems.Add($"mission {m.Id}: campaign missions need a target");
         }
+
+        if (MissionRules.SlotsByRound is not { Length: > 0 } || MissionRules.SlotsByRound[0].FromRound != 1)
+            problems.Add("missions: slotsByRound must start at round 1");
+        if (MissionRules.SealLadder is not { Length: > 0 } || MissionRules.SealLadder[0].MinSeals != 0)
+            problems.Add("missions: sealLadder must start at 0 seals");
+        else
+            foreach (var step in MissionRules.SealLadder)
+            {
+                if (!Rarities.Contains(step.MaxRarity)) problems.Add($"seal ladder: unknown rarity '{step.MaxRarity}'");
+                if (step.Picks < 1 || step.Picks > step.Offers) problems.Add("seal ladder: picks must be between 1 and offers");
+            }
+
+        if (Offers.RarityOdds is not { Length: > 0 } || Offers.RarityOdds[0].FromRound != 1)
+            problems.Add("offers: rarityOdds must start at round 1");
+        else
+            foreach (var odds in Offers.RarityOdds)
+                if (odds.Common + odds.Uncommon + odds.Rare != 100)
+                    problems.Add($"offers: rarity odds from round {odds.FromRound} must add up to 100");
+
+        if (Offers.RecruitRarityByRole is null)
+            problems.Add("offers: recruitRarityByRole is missing");
+        else
+            foreach (var role in Roles)
+                if (!Offers.RecruitRarityByRole.TryGetValue(role, out var rarity) || !Rarities.Contains(rarity))
+                    problems.Add($"offers: role '{role}' needs a recruit rarity");
 
         foreach (var up in Offers.Upgrades)
         {

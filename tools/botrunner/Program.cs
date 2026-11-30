@@ -1,8 +1,19 @@
 using System.Diagnostics;
 using Crows.Sim;
 
-// Headless battle runner. For now it answers one question: how long does a tick take
-// with a full lobby? Usage: botrunner [players=8] [unitsPerPlayer=312] [seed=1] [dataDir]
+// Headless runner with two jobs.
+//
+//   botrunner [players=8] [unitsPerPlayer=312] [seed=1] [dataDir]
+//       Times one full battle: how long does a tick take with a full lobby?
+//
+//   botrunner match [players=2] [matches=20] [seed=1] [dataDir]
+//       Plays whole matches between bots and writes one CSV line per match.
+
+if (args.Length > 0 && args[0] == "match")
+{
+    RunMatches(args);
+    return;
+}
 
 int players = args.Length > 0 ? int.Parse(args[0]) : 8;
 int unitsPerPlayer = args.Length > 1 ? int.Parse(args[1]) : 312;
@@ -58,6 +69,40 @@ Console.WriteLine($"worst tick        {worst:0.000} ms");
 Console.WriteLine($"state hash        {battle.StateHash():x16}");
 for (int p = 0; p < players; p++)
     Console.WriteLine($"  player {p}: kills {battle.Kills(p),4}, out at {(battle.EliminatedAtTick(p) < 0 ? "-" : (battle.EliminatedAtTick(p) / 20.0).ToString("0.0") + " s")}");
+
+static void RunMatches(string[] args)
+{
+    int players = args.Length > 1 ? int.Parse(args[1]) : 2;
+    int matches = args.Length > 2 ? int.Parse(args[2]) : 20;
+    ulong seed = args.Length > 3 ? ulong.Parse(args[3]) : 1;
+    var game = GameData.Load(args.Length > 4 ? args[4] : FindData());
+
+    Console.WriteLine("match,seed,rounds,winner," + string.Join(",", Enumerable.Range(0, players).Select(p => $"health{p},squads{p},picks{p}")));
+    var wins = new int[players + 1];
+    int totalRounds = 0;
+    var clock = Stopwatch.StartNew();
+
+    for (int m = 0; m < matches; m++)
+    {
+        ulong matchSeed = seed + (ulong)m;
+        Match match = SimpleBot.PlayMatch(game, players, matchSeed);
+        int winner = match.Winner ?? -2; // -2: hit the round limit
+        wins[winner < 0 ? players : winner]++;
+        totalRounds += match.Round;
+
+        var columns = Enumerable.Range(0, players).Select(p =>
+        {
+            PlayerState state = match.Player(p);
+            int picks = state.Roster.Count - 3 + state.Upgrades.Count + state.Doctrines.Count;
+            return $"{state.BaseHealth},{state.Roster.Count},{picks}";
+        });
+        Console.WriteLine($"{m},{matchSeed},{match.Round},{winner}," + string.Join(",", columns));
+    }
+
+    Console.Error.WriteLine($"{matches} matches in {clock.Elapsed.TotalSeconds:0.0} s, {totalRounds / (double)matches:0.0} rounds on average");
+    for (int p = 0; p < players; p++) Console.Error.WriteLine($"  player {p} won {wins[p]}");
+    if (wins[players] > 0) Console.Error.WriteLine($"  no winner in {wins[players]}");
+}
 
 static string FindData()
 {

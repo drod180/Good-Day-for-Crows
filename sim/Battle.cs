@@ -147,6 +147,9 @@ public sealed partial class Battle
 
     public ReadOnlySpan<Unit> Units => _units.AsSpan(0, UnitCount);
 
+    /// <summary>The unit types this battle was built with; a unit's TypeIndex points into it.</summary>
+    public IReadOnlyList<UnitDef> Defs => _defs;
+
     /// <summary>Where a player's base stands.</summary>
     public FixVec2 Home(int owner) => _homes[owner];
 
