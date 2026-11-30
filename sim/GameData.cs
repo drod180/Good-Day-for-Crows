@@ -108,6 +108,22 @@ public sealed class GameData
         return data;
     }
 
+    /// <summary>
+    /// A hash of the data files, ignoring line endings. Machines in one game must hold the
+    /// same data, or their simulations part ways on the first tick.
+    /// </summary>
+    public static ulong HashFiles(string dataDirectory)
+    {
+        ulong hash = 14695981039346656037UL;
+        foreach (string file in new[] { "units.json", "missions.json", "offers.json" })
+            foreach (char c in File.ReadAllText(Path.Combine(dataDirectory, file)))
+            {
+                if (c == (char)13) continue;
+                hash = unchecked((hash ^ c) * 1099511628211UL);
+            }
+        return hash;
+    }
+
     public UnitDef Unit(string id) =>
         Array.Find(Units, u => u.Id == id) ?? throw new KeyNotFoundException($"No unit '{id}'");
 

@@ -1,12 +1,13 @@
 namespace Crows.Sim;
 
 /// <summary>
-/// A plain opponent: enough to play a whole match against and to fill bot-versus-bot runs.
-/// It takes the safest missions on offer, shapes its opening around them, makes one or two
-/// obvious mid-battle calls, and drafts the best card it can field.
+/// A plain opponent: enough to play a whole match against, to fill empty seats, to take over
+/// from a player who drops, and to fill bot-versus-bot runs. It takes the safest missions on
+/// offer, shapes its opening around them, makes one or two obvious mid-battle calls, and drafts
+/// the best card it can field.
 ///
-/// It keeps its own random source, so swapping a bot for a person never changes what the
-/// match itself deals.
+/// It only ever acts by issuing commands, exactly as a player does. It keeps its own random
+/// source, so swapping a bot for a person never changes what the match itself deals.
 /// </summary>
 public sealed class SimpleBot
 {
@@ -14,8 +15,11 @@ public sealed class SimpleBot
 
     public SimpleBot(ulong seed) => _rng = new DetRandom(seed);
 
-    /// <summary>Chooses missions and sets the deployment. Call once per round, while planning.</summary>
-    public void Plan(Match match, int player)
+    /// <summary>
+    /// Chooses missions and sets the deployment. Call once per round, while planning.
+    /// <paramref name="send"/> must apply each command before it returns.
+    /// </summary>
+    public void Plan(Match match, int player, Action<Command> send)
     {
         var ranked = match.MissionOffers(player)
             .Select((mission, index) => (mission, index, score: Appeal(mission) + _rng.NextInt(3)))
@@ -35,7 +39,7 @@ public sealed class SimpleBot
             }
             choices.Add(new MissionChoice(mission.Id, Direction.Ahead));
         }
-        match.ChooseMissions(player, choices);
+        send(Command.Missions(player, choices));
 
         DeployPlan plan = match.DefaultDeployment(player);
         bool Has(string id) => match.Player(player).Missions.Any(m => m.Def.Id == id);
@@ -52,11 +56,12 @@ public sealed class SimpleBot
             plan.Directions[0] = Direction.Left;
             plan.Directions[2] = Direction.Right;
         }
-        match.SetDeployment(player, plan);
+        send(Command.Deploy(player, plan));
+        send(Command.Ready(player));
     }
 
-    /// <summary>Call every tick of a battle. The bot only acts just before a command beat.</summary>
-    public void OnTick(Match match, int player)
+    /// <summary>Call before every tick of a battle. The bot only acts just before a command beat.</summary>
+    public void OnTick(Match match, int player, Action<Command> send)
     {
         Battle? battle = match.Battle;
         int seat = match.SeatOf(player);
@@ -70,24 +75,23 @@ public sealed class SimpleBot
             // A raid is done once the banner has touched an enemy zone: bring it home.
             if (raiding && state.Order == Order.Advance && battle.ReachedEnemyZoneTick(seat, banner) >= 0)
             {
-                match.QueueOrder(player, banner, Order.FallBack, state.Direction);
+                send(Command.Order(player, banner, Order.FallBack, state.Direction));
                 continue;
             }
 
             // Once the crows start closing there is nothing left to gain by standing still.
             if (state.Order == Order.Hold && battle.Tick >= Battle.RingStartTick)
-                match.QueueOrder(player, banner, Order.Advance, Direction.Ahead);
+                send(Command.Order(player, banner, Order.Advance, Direction.Ahead));
         }
     }
 
     /// <summary>Takes its picks from the draft. Call once per round, during the draft.</summary>
-    public void Draft(Match match, int player)
+    public void Draft(Match match, int player, Action<Command> send)
     {
         DraftSet? draft = match.Draft(player);
-        if (draft is null) return;
-
         PlayerState state = match.Player(player);
-        while (draft.PicksLeft > 0 || draft.BonusPicksLeft > 0)
+
+        while (draft is not null && (draft.PicksLeft > 0 || draft.BonusPicksLeft > 0))
         {
             bool bonus = draft.PicksLeft <= 0;
             int supply = 0;
@@ -118,7 +122,7 @@ public sealed class SimpleBot
                     }
                     case OfferKind.Upgrade: kind = 5; break;
                     case OfferKind.Hero: kind = state.Hero is null ? 8 : 2; break;
-                    case OfferKind.Relic: kind = 6; break;
+                    case OfferKind.Relic: kind = state.Relics.Count < match.Data.Offers.Limits.Relics ? 6 : -100; break;
                     default: kind = state.Doctrines.Count < match.Data.Offers.Limits.Doctrines ? 4 : -100; break;
                 }
                 int score = Array.IndexOf(GameData.Rarities, offer.Rarity) * 10 + kind + _rng.NextInt(3);
@@ -129,8 +133,13 @@ public sealed class SimpleBot
                     bestSwaps = swaps;
                 }
             }
-            if (best < 0 || !match.Pick(player, best, bestSwaps ? common : -1)) break;
+
+            if (best < 0) break;
+            int taken = draft.Taken.Count;
+            send(Command.Pick(player, best, bestSwaps ? common : -1));
+            if (draft.Taken.Count == taken) break; // refused: stop rather than ask again
         }
+        send(Command.Ready(player));
     }
 
     private static int Appeal(MissionDef mission) => mission.Shape switch
@@ -142,30 +151,41 @@ public sealed class SimpleBot
     };
 
     /// <summary>Plays a whole match between bots, start to finish, and returns it.</summary>
-    public static Match PlayMatch(GameData data, int players, ulong seed, MatchRules? rules = null, int maxRounds = 60)
+    public static Match PlayMatch(GameData data, int players, ulong seed, MatchRules? rules = null, int maxRounds = 60) =>
+        PlaySession(data, players, seed, rules, maxRounds).Match;
+
+    /// <summary>Plays a whole match between bots through a session, optionally keeping every command applied.</summary>
+    public static MatchSession PlaySession(GameData data, int players, ulong seed, MatchRules? rules = null, int maxRounds = 60, List<Command>? log = null)
     {
-        var match = new Match(data, players, seed, rules);
+        var session = new MatchSession(data, players, seed, rules);
+        Match match = session.Match;
         var bots = new SimpleBot[players];
         for (int p = 0; p < players; p++) bots[p] = new SimpleBot(seed * 31 + (ulong)p + 1);
+
+        void Send(Command command)
+        {
+            log?.Add(command);
+            session.Apply(command);
+        }
 
         while (match.Phase != MatchPhase.Finished && match.Round <= maxRounds)
         {
             for (int p = 0; p < players; p++)
-                if (!match.Player(p).IsOut) bots[p].Plan(match, p);
+                if (!match.Player(p).IsOut) bots[p].Plan(match, p, Send);
 
-            match.StartBattle();
+            Send(Command.StartBattle());
             while (match.Phase == MatchPhase.Battle)
             {
                 for (int p = 0; p < players; p++)
-                    if (!match.Player(p).IsOut) bots[p].OnTick(match, p);
-                match.Step();
+                    if (!match.Player(p).IsOut) bots[p].OnTick(match, p, Send);
+                Send(Command.Ticks(1));
             }
 
             if (match.Phase != MatchPhase.Draft) break;
             for (int p = 0; p < players; p++)
-                if (!match.Player(p).IsOut) bots[p].Draft(match, p);
-            match.EndRound();
+                if (!match.Player(p).IsOut) bots[p].Draft(match, p, Send);
+            Send(Command.EndDraft());
         }
-        return match;
+        return session;
     }
 }

@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{2BFF7A4B
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Crows.BotRunner", "tools\botrunner\Crows.BotRunner.csproj", "{D330A3AD-A3B0-4698-9285-242D3C31BA69}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Crows.Net", "net\Crows.Net.csproj", "{75AE6983-FB48-46FB-9B43-2DC0A7866C0B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,6 +34,10 @@ Global
 		{D330A3AD-A3B0-4698-9285-242D3C31BA69}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D330A3AD-A3B0-4698-9285-242D3C31BA69}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D330A3AD-A3B0-4698-9285-242D3C31BA69}.Release|Any CPU.Build.0 = Release|Any CPU
+		{75AE6983-FB48-46FB-9B43-2DC0A7866C0B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{75AE6983-FB48-46FB-9B43-2DC0A7866C0B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{75AE6983-FB48-46FB-9B43-2DC0A7866C0B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{75AE6983-FB48-46FB-9B43-2DC0A7866C0B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{D330A3AD-A3B0-4698-9285-242D3C31BA69} = {2BFF7A4B-B427-4604-BEAA-D5D494AB6D33}
