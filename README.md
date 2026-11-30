@@ -9,7 +9,30 @@ after every battle; base health; and a simple bot to play against.
 
 Not built yet: unit abilities, area damage, charges, faction rules, relics, heroes, and
 the upgrades and doctrines that depend on them (the draft only deals cards that work).
-There is no Godot project yet, so nothing is drawn.
+
+`game/` is a Godot project that draws it: a playable demo of one player against the bot.
+Open issues, balance among them, are listed in [docs/NOTES.md](docs/NOTES.md).
+
+## Playing the demo
+
+Needs the .NET 8 SDK and the .NET build of Godot 4.7. Run `play.cmd`; it builds the game
+and starts it. If either tool lives somewhere other than the paths at the top of that
+file, set `DOTNET_ROOT` (the SDK folder) and `GODOT` (the Godot executable) first.
+
+Each round: take a mission, give each squad a banner and each banner its opening orders,
+then press **To battle**. During the battle the panels at the bottom left change a
+banner's order, direction and formation; changes land on the next command beat, every
+8 seconds. Afterwards the missions are scored and the seals you earned buy draft picks.
+
+| Key | Does |
+| --- | --- |
+| Space | Pause |
+| W A S D or arrows | Move the camera |
+| Mouse wheel | Zoom |
+| Esc | Quit |
+
+`tools\selftest.ps1` builds the game, lets it play two rounds on its own and saves a
+screenshot of every screen.
 
 ## Layout
 
@@ -19,8 +42,8 @@ There is no Godot project yet, so nothing is drawn.
 | `sim/` | The simulation: a plain C# library with no engine code. `Battle` is one fight, `Match` is the rounds around it, `SimpleBot` is the opponent |
 | `sim.tests/` | Tests for the simulation and the data files |
 | `tools/botrunner/` | Headless runner: times a full battle, or plays bot-versus-bot matches to CSV |
-
-Still to come: `game/`, the Godot 4 project that draws the simulation.
+| `game/` | The Godot 4 project (C#). Draws the simulation and holds the screens; no rules live here |
+| `docs/NOTES.md` | Running list of things to address: balance, open rules, what is not built |
 
 ## Running the tests
 
