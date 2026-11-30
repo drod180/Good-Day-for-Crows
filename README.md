@@ -3,79 +3,96 @@
 A multiplayer semi-auto battler: draft a medieval-fantasy army, pick a mission, give
 army-level orders, and watch it fight to the last man.
 
-The simulation plays a whole match without a screen: battles with banners, orders on the
-command beat, the closing ring and four formations; missions scored into seals; a draft
-after every battle; base health; and a simple bot to play against.
+Version 0.1 is playable from start to finish, alone against bots or with 2 to 8 people over
+a network, with bots filling any empty seats:
 
-Not built yet: unit abilities, area damage, charges, faction rules, relics, heroes, and
-the upgrades and doctrines that depend on them (the draft only deals cards that work).
+- battles with three banners a side, orders on the 8-second command beat, four formations,
+  and the ring of crows that closes the field;
+- all 18 units with their abilities, the three faction rules, 14 upgrades, 15 doctrines,
+  6 relics and 6 heroes;
+- 30 missions scored into seals, a draft after every battle, base health, team matches;
+- a lobby, timers for planning and drafting, and a bot that takes over when someone leaves.
 
-`game/` is a Godot project that draws it: a playable demo of one player against the bot.
-Open issues, balance among them, are listed in [docs/NOTES.md](docs/NOTES.md).
+It has not been balanced. What is known to be rough, and every rule that had to be read
+one way or another, is in [docs/NOTES.md](docs/NOTES.md).
 
-## Playing the demo
+## Playing
 
 Needs the .NET 8 SDK and the .NET build of Godot 4.7. Run `play.cmd`; it builds the game
 and starts it. If either tool lives somewhere other than the paths at the top of that
 file, set `DOTNET_ROOT` (the SDK folder) and `GODOT` (the Godot executable) first.
 
-Each round: take a mission, give each squad a banner and each banner its opening orders,
-then press **To battle**. During the battle the panels at the bottom left change a
-banner's order, direction and formation; changes land on the next command beat, every
-8 seconds. Afterwards the missions are scored and the seals you earned buy draft picks.
+From the menu:
+
+- **Play against bots**: choose how many players, then start. You can pause and speed up.
+- **Host a game**: opens a lobby on a TCP port (27015 unless changed). Add open places for
+  people and bots for the rest, set teams if you want them, and start.
+- **Join a game**: type the host's address and port.
+
+Everyone needs the same copy of the game: a guest whose data files differ is turned away.
+To play across the internet the host has to be reachable on that port, by forwarding it on
+their router or by everyone joining one virtual LAN.
+
+Each round: take a mission, give each squad a banner, give each banner a place and its
+opening orders, then press **Ready**. The battle starts when everyone is ready or the clock
+runs out. During the battle the panels at the bottom left change a banner's order,
+direction and formation; changes land on the next command beat. Afterwards the missions
+are scored and the seals you earned buy draft picks.
 
 | Key | Does |
 | --- | --- |
-| Space | Pause |
+| Space | Pause (only when playing alone) |
 | W A S D or arrows | Move the camera |
 | Mouse wheel | Zoom |
-| Esc | Quit |
+| Esc | Leave the match, or go back |
 
-`tools\selftest.ps1` builds the game, lets it play two rounds on its own and saves a
-screenshot of every screen.
+## Checking it without hands
+
+- `dotnet test` runs the simulation and network tests, including whole matches played over
+  local sockets.
+- `tools\selftest.ps1` builds the game, plays two rounds through the real buttons and saves
+  a screenshot of every screen.
+- `tools\nettest.ps1` starts a host and guests as separate copies of the game on this
+  machine, lets bots play them, and checks that every copy ends on the same state hash.
 
 ## Layout
 
 | Folder | Holds |
 | --- | --- |
 | `data/` | `units.json`, `missions.json`, `offers.json`: the game's content as data |
-| `sim/` | The simulation: a plain C# library with no engine code. `Battle` is one fight, `Match` is the rounds around it, `SimpleBot` is the opponent |
-| `sim.tests/` | Tests for the simulation and the data files |
-| `tools/botrunner/` | Headless runner: times a full battle, or plays bot-versus-bot matches to CSV |
+| `sim/` | The simulation: a plain C# library with no engine code. `Battle` is one fight, `Match` is the rounds around it, `MatchSession` drives a match from a list of commands, `SimpleBot` is the opponent |
+| `net/` | Hosting and joining: a plain C# library over TCP sockets, no engine code |
+| `sim.tests/` | Tests for the simulation, the data files and the network code |
+| `tools/botrunner/` | Headless runner: times a full battle, plays bot matches to CSV, checks seat fairness |
 | `game/` | The Godot 4 project (C#). Draws the simulation and holds the screens; no rules live here |
 | `docs/NOTES.md` | Running list of things to address: balance, open rules, what is not built |
 
-## Running the tests
-
-Needs the .NET 8 SDK.
-
-```
-dotnet test
-```
-
-## Timing a full battle
+## The bot runner
 
 ```
 dotnet run -c Release --project tools/botrunner
+dotnet run -c Release --project tools/botrunner -- match 4 20 1
+dotnet run -c Release --project tools/botrunner -- mirror 200
 ```
 
-Optional arguments: players, units per player, seed.
+The first times a full eight-player battle. `match` takes players, number of matches and
+first seed, and writes one CSV line per match. `mirror` fights identical armies against
+each other to show whether any seat has an edge.
 
-## Playing bot matches
+## How multiplayer stays in step
 
-```
-dotnet run -c Release --project tools/botrunner -- match 2 20 1
-```
+A match is fully decided by its data, its seed and the commands applied to it, in order.
+The host applies each command to its own copy and sends it to everyone; every other machine
+applies the same commands in the same order and so holds the same match. Time itself is a
+command: the host issues the battle's ticks. Bots run on the host and act only by issuing
+commands, exactly as a player does. Machines compare a hash of their whole state as they go.
 
-Arguments: players, number of matches, first seed. Writes one CSV line per match.
-
-## Rules for code in `sim/`
-
-The simulation must give the same result on every machine, so that lockstep
-multiplayer and replays work. The rules below are for `Battle`, which runs every tick;
-`Match` runs between battles and only has to be deterministic.
+That only works if the simulation gives the same result on every machine, so code in `sim/`
+follows these rules:
 
 - No `float` or `double` in game state. Use `Fix` and `FixVec2`.
 - No randomness except `DetRandom`, seeded at match start. No clock, no `System.Random`.
 - Iterate units in id order. No hash sets or dictionaries in the tick.
-- Anything added to game state must also be added to `Battle.StateHash()`.
+- Anything added to game state must also be added to the state hash (`Battle.StateHash()`
+  or `Match.StateHash()`).
+- Nothing outside a `Command` may change a match. Screens read it and send commands.
