@@ -3,7 +3,10 @@
 A multiplayer semi-auto battler: draft a medieval-fantasy army, pick a mission, give
 army-level orders, and watch it fight to the last man.
 
-This repository is at the start of milestone 0 (the simulation spike).
+This repository is in milestone 0 (the simulation spike). The simulation has banners,
+orders on the command beat, the closing ring, four formations and the counters that
+missions are scored from. It does not yet have unit abilities, area damage, faction
+rules, mission scoring or the match loop.
 
 ## Layout
 
