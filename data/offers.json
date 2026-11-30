@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "limits": {"doctrines": 4, "relics": 2, "heroes": 1},
+  "onBuildShare": 60,
+  "heroFromRound": 4,
+  "rarityOdds": [
+    {"fromRound": 1, "common": 80, "uncommon": 20, "rare": 0},
+    {"fromRound": 4, "common": 60, "uncommon": 30, "rare": 10},
+    {"fromRound": 7, "common": 40, "uncommon": 40, "rare": 20}
+  ],
+  "recruitRarityByRole": {"chaff": "common", "line": "common", "ranged": "common", "shock": "uncommon", "caster": "uncommon", "heavy": "rare"},
+  "allegiance": {"pointsNeeded": 3, "pointsPerUnitOrDoctrine": 1, "pointsPerCampaign": 2, "maxAllegiances": 2},
+  "upgrades": [
+    {"id": "drilled_levy", "name": "Drilled Levy", "unit": "levy_spearmen", "effect": "+50% health", "rarity": "common"},
+    {"id": "pavises", "name": "Pavises", "unit": "levy_spearmen", "effect": "Half damage from missiles", "rarity": "common"},
+    {"id": "thrall_tide", "name": "Thrall Tide", "unit": "bone_thralls", "effect": "8 more bodies per squad", "rarity": "common"},
+    {"id": "grasping_dead", "name": "Grasping Dead", "unit": "bone_thralls", "effect": "Enemies they strike are slowed", "rarity": "common"},
+    {"id": "goblin_nets", "name": "Goblin Nets", "unit": "goblin_rabble", "effect": "Enemies they strike are slowed", "rarity": "common"},
+    {"id": "backstabbers", "name": "Backstabbers", "unit": "goblin_rabble", "effect": "Double damage to squads already in a fight", "rarity": "common"},
+    {"id": "plate_harness", "name": "Plate Harness", "unit": "men_at_arms", "effect": "Much more armour, slightly slower", "rarity": "uncommon"},
+    {"id": "bodkin_arrows", "name": "Bodkin Arrows", "unit": "longbowmen", "effect": "Ignores armour", "rarity": "uncommon"},
+    {"id": "barded_horses", "name": "Barded Horses", "unit": "knights", "effect": "+50% health", "rarity": "uncommon"},
+    {"id": "grave_blades", "name": "Grave Blades", "unit": "grave_guard", "effect": "Each kill leaves two corpses", "rarity": "uncommon"},
+    {"id": "cleavers", "name": "Cleavers", "unit": "orc_warriors", "effect": "Blows also hit an adjacent enemy", "rarity": "uncommon"},
+    {"id": "great_wolves", "name": "Great Wolves", "unit": "wolf_riders", "effect": "4 more riders per squad", "rarity": "uncommon"},
+    {"id": "counterweight", "name": "Counterweight", "unit": "trebuchet", "effect": "Fires half again as fast", "rarity": "rare"},
+    {"id": "thick_hide", "name": "Thick Hide", "unit": "troll", "effect": "Half damage from missiles", "rarity": "rare"}
+  ],
+  "doctrines": [
+    {"id": "shield_brothers", "name": "Shield Brothers", "faction": "crown", "effect": "Squads in a shield wall share damage across the banner", "rarity": "uncommon"},
+    {"id": "fresh_reserves", "name": "Fresh Reserves", "faction": "crown", "effect": "The reserve banner gains Discipline twice as fast until it first fights", "rarity": "uncommon"},
+    {"id": "chivalry", "name": "Chivalry", "faction": "crown", "effect": "Shock units get double the Discipline bonus", "rarity": "rare"},
+    {"id": "mass_graves", "name": "Mass Graves", "faction": "grave", "effect": "Each corpse can be raised twice", "rarity": "uncommon"},
+    {"id": "cold_ground", "name": "Cold Ground", "faction": "grave", "effect": "Enemies standing among corpses are slowed", "rarity": "uncommon"},
+    {"id": "the_dead_dont_rest", "name": "The Dead Don't Rest", "faction": "grave", "effect": "Your own wiped-out squads rise once as bone thralls, beyond the Harvest limit", "rarity": "rare"},
+    {"id": "blood_tide", "name": "Blood Tide", "faction": "horde", "effect": "Bloodlust stacks are shared by all your banners at half value", "rarity": "uncommon"},
+    {"id": "green_flood", "name": "Green Flood", "faction": "horde", "effect": "Goblin squads cost 1 supply", "rarity": "rare"},
+    {"id": "might_makes_right", "name": "Might Makes Right", "faction": "horde", "effect": "Heavy units gain two stacks per kill", "rarity": "uncommon"},
+    {"id": "free_company", "name": "Free Company", "faction": null, "effect": "While you hold no allegiance, common units gain +25% health and damage", "rarity": "common"},
+    {"id": "deep_reserves", "name": "Deep Reserves", "faction": null, "effect": "+2 supply cap", "rarity": "common"},
+    {"id": "forced_march", "name": "Forced March", "faction": null, "effect": "All banners move faster for the first 15 s", "rarity": "common"},
+    {"id": "war_council", "name": "War Council", "faction": null, "effect": "One extra mission is offered to you each round", "rarity": "uncommon"},
+    {"id": "quartermaster", "name": "Quartermaster", "faction": null, "effect": "One free reroll in every draft", "rarity": "uncommon"},
+    {"id": "spies", "name": "Spies", "faction": null, "effect": "At deploy, learn the shape of each neighbour's mission, not its text", "rarity": "rare"}
+  ],
+  "relics": [
+    {"id": "crow_banner", "name": "The Crow Banner", "effect": "Your units take half damage from the closing ring"},
+    {"id": "horn_of_the_last_stand", "name": "Horn of the Last Stand", "effect": "Once per battle, a banner reduced to one squad deals double damage for a beat"},
+    {"id": "powder_keg", "name": "Powder Keg", "effect": "The first of your heavy units to die each battle explodes"},
+    {"id": "turncoats_purse", "name": "Turncoat's Purse", "effect": "Once per match, exchange one allegiance for another"},
+    {"id": "gamblers_seal", "name": "Gambler's Seal", "effect": "A failed all-or-nothing mission pays 1 seal instead of none"},
+    {"id": "field_surgeon", "name": "Field Surgeon", "effect": "The first squad you lose each battle returns at half strength two beats later"}
+  ],
+  "heroes": [
+    {"id": "the_marshal", "name": "The Marshal", "faction": "crown", "aura": "The banner may change formation without losing Discipline"},
+    {"id": "the_lance_captain", "name": "The Lance Captain", "faction": "crown", "aura": "Knights' Charge refreshes each time the banner is ordered in a new direction"},
+    {"id": "the_grave_warden", "name": "The Grave Warden", "faction": "grave", "aura": "Harvest raises 3 more corpses per beat within this banner's reach"},
+    {"id": "the_pale_lady", "name": "The Pale Lady", "faction": "grave", "aura": "The banner heals for every enemy squad it destroys"},
+    {"id": "the_warboss", "name": "The Warboss", "faction": "horde", "aura": "Bloodlust stacks no longer drain while the banner holds"},
+    {"id": "the_beastmaster", "name": "The Beastmaster", "faction": "horde", "aura": "Kills made while ordered left or right give two stacks instead of one"}
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "slotsByRound": [{"fromRound": 1, "slots": 1}, {"fromRound": 4, "slots": 2}, {"fromRound": 7, "slots": 3}],
+  "extraOffersBeyondSlots": 2,
+  "sealLadder": [
+    {"minSeals": 0, "offers": 2, "picks": 1, "maxRarity": "common", "rarityBump": false, "reroll": false, "guaranteedRare": false},
+    {"minSeals": 1, "offers": 3, "picks": 1, "maxRarity": "rare", "rarityBump": false, "reroll": false, "guaranteedRare": false},
+    {"minSeals": 3, "offers": 3, "picks": 1, "maxRarity": "rare", "rarityBump": true, "reroll": true, "guaranteedRare": false},
+    {"minSeals": 5, "offers": 4, "picks": 1, "maxRarity": "rare", "rarityBump": false, "reroll": false, "guaranteedRare": true},
+    {"minSeals": 7, "offers": 4, "picks": 2, "maxRarity": "rare", "rarityBump": false, "reroll": false, "guaranteedRare": true}
+  ],
+  "missions": [
+    {"id": "butchers_bill", "name": "Butcher's Bill", "shape": "graded", "objective": "Kill enemies worth 50% / 100% / 150% of your own supply", "metric": "kills_supply_pct", "tiers": [50, 100, 150], "needs": [], "lock": null},
+    {"id": "vanguards_glory", "name": "Vanguard's Glory", "shape": "graded", "objective": "Your vanguard alone kills 25% / 50% / 75% of your supply", "metric": "vanguard_kills_supply_pct", "tiers": [25, 50, 75], "needs": [], "lock": null},
+    {"id": "first_blood", "name": "First Blood", "shape": "graded", "objective": "Destroy 2 / 4 / 6 enemy squads in the first 30 s", "metric": "squads_destroyed_first_30s", "tiers": [2, 4, 6], "needs": [], "lock": null},
+    {"id": "stand_fast", "name": "Stand Fast", "shape": "graded", "objective": "End with 20% / 40% / 60% of your supply alive, having killed at least 25%", "metric": "supply_alive_pct_with_25_kills", "tiers": [20, 40, 60], "needs": [], "lock": null},
+    {"id": "hold_the_line", "name": "Hold the Line", "shape": "graded", "objective": "One banner under Hold keeps formation while in contact for 15 / 30 / 45 s", "metric": "hold_in_contact_seconds", "tiers": [15, 30, 45], "needs": [], "lock": null},
+    {"id": "deep_strike", "name": "Deep Strike", "shape": "graded", "objective": "Get 5% / 15% / 30% of your supply into an enemy deployment zone", "metric": "supply_in_enemy_zone_pct", "tiers": [5, 15, 30], "needs": [], "lock": null},
+    {"id": "flanker", "name": "Flanker", "shape": "graded", "objective": "Banners ordered left or right kill 25% / 50% / 75% of your supply", "metric": "flank_kills_supply_pct", "tiers": [25, 50, 75], "needs": [], "lock": null},
+    {"id": "giant_slayer", "name": "Giant Slayer", "shape": "graded", "objective": "Kill 1 / 2 / 3 enemy heavy squads", "metric": "heavy_squads_killed", "tiers": [1, 2, 3], "needs": ["enemy_owns_heavy"], "lock": null},
+    {"id": "clean_hands", "name": "Clean Hands", "shape": "graded", "objective": "Ranged units make kills worth 20% / 40% / 60% of your supply", "metric": "ranged_kills_supply_pct", "tiers": [20, 40, 60], "needs": ["own_ranged"], "lock": null},
+    {"id": "outlast", "name": "Outlast", "shape": "graded", "objective": "Still be alive when 1 / 2 / 3 other armies have fallen", "metric": "armies_outlasted", "tiers": [1, 2, 3], "needs": ["players_3_plus"], "lock": null},
+    {"id": "set_piece", "name": "Set Piece", "shape": "graded", "objective": "Change orders no more than 4 / 2 / 0 times, having killed at least 50% of your supply", "metric": "max_order_changes_with_50_kills", "tiers": [4, 2, 0], "needs": [], "lock": null},
+
+    {"id": "last_man_standing", "name": "Last Man Standing", "shape": "all_or_nothing", "objective": "Be the last army on the field", "needs": [], "lock": null},
+    {"id": "die_well", "name": "Die Well", "shape": "all_or_nothing", "objective": "Be the first army wiped out, having killed at least your own supply in enemies", "needs": ["players_3_plus"], "lock": null},
+    {"id": "not_one_step_back", "name": "Not One Step Back", "shape": "all_or_nothing", "objective": "Outlast at least one army without ever falling back", "needs": [], "lock": "no_fall_back"},
+    {"id": "untouched_reserve", "name": "Untouched Reserve", "shape": "all_or_nothing", "objective": "Your reserve banner loses no squad, and your other banners kill at least 50% of your supply", "needs": [], "lock": null},
+    {"id": "protect_the_engines", "name": "Protect the Engines", "shape": "all_or_nothing", "objective": "Lose no heavy squad", "needs": ["own_heavy"], "lock": null},
+    {"id": "kingslayer", "name": "Kingslayer", "shape": "all_or_nothing", "objective": "Destroy the most expensive squad of the largest enemy army within 40 s", "needs": [], "lock": null},
+    {"id": "all_in", "name": "All In", "shape": "all_or_nothing", "objective": "Wipe out an army in one direction of your choice", "needs": [], "lock": "all_advance_one_direction"},
+    {"id": "shield_ring", "name": "Shield Ring", "shape": "all_or_nothing", "objective": "Be alive when the field has closed", "needs": [], "lock": "all_hold_all_around"},
+    {"id": "perfect_formation", "name": "Perfect Formation", "shape": "all_or_nothing", "objective": "Every banner ends the battle with a squad alive", "needs": [], "lock": "no_formation_change"},
+
+    {"id": "hammer_and_anvil", "name": "Hammer and Anvil", "shape": "multi_part", "objective": "Pin and flank", "parts": ["A banner holds in contact for 20 s", "A different banner, ordered left or right, kills 25% of your supply"], "needs": [], "lock": null},
+    {"id": "two_fronts", "name": "Two Fronts", "shape": "multi_part", "objective": "Fight on both sides", "parts": ["Kill 25% of your supply to your left", "Kill 25% of your supply to your right"], "needs": ["players_3_plus"], "lock": null},
+    {"id": "three_acts", "name": "Three Acts", "shape": "multi_part", "objective": "Pace the whole fight", "parts": ["Make the first kill of the battle", "Have a squad in the centre at 30 s", "Be alive when the field has closed"], "needs": [], "lock": null},
+    {"id": "combined_arms", "name": "Combined Arms", "shape": "multi_part", "objective": "Use every banner", "parts": ["Vanguard kills 15% of your supply", "Main body kills 15% of your supply", "Reserve kills 15% of your supply"], "needs": [], "lock": null},
+    {"id": "raid_and_return", "name": "Raid and Return", "shape": "multi_part", "objective": "Use Fall back as a tool", "parts": ["A banner reaches an enemy deployment zone", "That banner then falls back and ends the battle alive"], "needs": [], "lock": null},
+
+    {"id": "oath_of_the_crown", "name": "Oath of the Crown", "shape": "campaign", "objective": "Banners spend 120 s in total holding formation while in contact", "metric": "hold_in_contact_seconds_total", "target": 120, "reward": {"type": "allegiance", "faction": "crown"}, "needs": [], "lock": null},
+    {"id": "harvest_for_the_grave", "name": "Harvest for the Grave", "shape": "campaign", "objective": "400 deaths in total, yours and your enemies' killed by you", "metric": "deaths_total", "target": 400, "reward": {"type": "allegiance", "faction": "grave"}, "needs": [], "lock": null},
+    {"id": "blood_for_the_horde", "name": "Blood for the Horde", "shape": "campaign", "objective": "300 kills made by banners under Advance", "metric": "advance_kills_total", "target": 300, "reward": {"type": "allegiance", "faction": "horde"}, "needs": [], "lock": null},
+    {"id": "veteran_company", "name": "Veteran Company", "shape": "campaign", "objective": "One squad type survives 5 battles without being wiped out", "metric": "battles_survived_by_unit_type", "target": 5, "reward": {"type": "free_upgrade"}, "needs": [], "lock": null},
+    {"id": "kingmaker", "name": "Kingmaker", "shape": "campaign", "objective": "Earn 12 seals from other missions", "metric": "seals_from_other_missions", "target": 12, "reward": {"type": "relic_choice", "count": 3}, "needs": [], "lock": null}
+  ]
+}
