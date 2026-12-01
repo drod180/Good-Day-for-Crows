@@ -27,8 +27,19 @@ public partial class Main : Node3D
     private LobbyScreen _lobby = null!;
     private PlanningScreen _planning = null!;
     private AftermathScreen _aftermath = null!;
+    private static readonly float[] Speeds = { 0, 1, 2, 4 };
+    private static readonly string[] SpeedNames = { "Pause", "1x", "2x", "4x" };
+
     private PanelContainer _pauseMenu = null!;
+    private Button _menuButton = null!;
+    private readonly Button[] _speedButtons = new Button[4];
+    private HBoxContainer _speedRow = null!, _confirm = null!;
+    private Label _controls = null!;
     private Label _toast = null!, _desync = null!;
+
+    // The battle that plays itself behind the menu and the lobby.
+    private Battle? _demo;
+    private double _demoTime, _demoHold;
 
     private int _shownRound = -1;
     private MatchPhase _shownPhase;
@@ -51,6 +62,12 @@ public partial class Main : Node3D
         _data = GameData.Load(dataFolder);
         _dataHash = GameData.HashFiles(dataFolder);
 
+        GetTree().Root.Theme = Look.Build();
+
+        // Every button clicks, whichever screen made it.
+        AddChild(new Sound());
+        GetTree().NodeAdded += node => { if (node is BaseButton button) button.Pressed += () => Sound.Play(Cue.Click, 0.5f, 40); };
+
         _view = new BattleView();
         AddChild(_view);
 
@@ -58,7 +75,6 @@ public partial class Main : Node3D
         AddChild(_hud);
         _hud.OrderChosen += OnOrder;
         _hud.FormationChosen += OnFormation;
-        _hud.SpeedChosen += SetSpeed;
 
         var screens = new CanvasLayer { Layer = 2 };
         AddChild(screens);
@@ -77,6 +93,7 @@ public partial class Main : Node3D
         _lobby.Started += StartMatch;
         _lobby.Left += () => Leave("");
         _aftermath.Left += () => Leave("");
+        _aftermath.Again += Replay;
 
         var top = new CanvasLayer { Layer = 3 };
         AddChild(top);
@@ -97,27 +114,70 @@ public partial class Main : Node3D
         _desync.Visible = false;
         top.AddChild(_desync);
 
+        // A small menu in the top-right corner. It does not stop or cover the battle.
+        _menuButton = Ui.Button("Menu", 15);
+        _menuButton.FocusMode = Control.FocusModeEnum.None;
+        _menuButton.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        _menuButton.GrowHorizontal = Control.GrowDirection.Begin;
+        _menuButton.Position += new Vector2(-10, 10);
+        _menuButton.Visible = false;
+        _menuButton.Pressed += () => OpenMenu(!_pauseMenu.Visible);
+        top.AddChild(_menuButton);
+
         _pauseMenu = new PanelContainer { Visible = false };
-        var pauseBox = new VBoxContainer();
-        pauseBox.AddThemeConstantOverride("separation", 10);
-        _pauseMenu.AddChild(Ui.Margin(pauseBox, 30, 22));
-        pauseBox.AddChild(Ui.Text("Leave the match?", 26));
-        Button resume = Ui.Button("  Keep playing  ", 20);
-        resume.Pressed += () => _pauseMenu.Visible = false;
-        Button menu = Ui.Button("  Back to the menu  ", 20);
-        menu.Pressed += () => Leave("");
-        Button quit = Ui.Button("  Quit the game  ", 20);
-        quit.Pressed += () => GetTree().Quit();
-        pauseBox.AddChild(resume);
-        pauseBox.AddChild(menu);
-        pauseBox.AddChild(quit);
+        _pauseMenu.AddThemeStyleboxOverride("panel", Look.Box(Look.Panel, Look.GoldDim, 1, 5));
+        _pauseMenu.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        _pauseMenu.GrowHorizontal = Control.GrowDirection.Begin;
+        _pauseMenu.Position += new Vector2(-10, 50);
+        var pauseBox = new VBoxContainer { CustomMinimumSize = new Vector2(240, 0) };
+        pauseBox.AddThemeConstantOverride("separation", 2);
+        _pauseMenu.AddChild(Ui.Margin(pauseBox, 14, 10));
         top.AddChild(_pauseMenu);
-        Ui.Centre(_pauseMenu);
+
+        Button resume = Look.Link(Ui.Button("Resume", 18));
+        resume.Pressed += () => OpenMenu(false);
+        pauseBox.AddChild(resume);
+
+        _speedRow = new HBoxContainer();
+        for (int i = 0; i < Speeds.Length; i++)
+        {
+            float speed = Speeds[i];
+            var button = new Button { Text = SpeedNames[i], ToggleMode = true, FocusMode = Control.FocusModeEnum.None };
+            button.Pressed += () => SetSpeed(speed);
+            _speedRow.AddChild(button);
+            _speedButtons[i] = button;
+        }
+        pauseBox.AddChild(_speedRow);
+
+        Button sound = Look.Link(Ui.Button("Sound: on", 18));
+        sound.Pressed += () => { Sound.Muted = !Sound.Muted; sound.Text = Sound.Muted ? "Sound: off" : "Sound: on"; };
+        pauseBox.AddChild(sound);
+
+        Button controls = Look.Link(Ui.Button("Controls", 18));
+        _controls = Ui.Faint("W A S D or arrows: move the camera\nMouse wheel: zoom\nTab: standings\nSpace: pause, when playing alone\nEsc: this menu", 14, 240);
+        controls.Pressed += () => _controls.Visible = !_controls.Visible;
+        pauseBox.AddChild(controls);
+        pauseBox.AddChild(_controls);
+
+        Button leave = Look.Link(Ui.Button("Leave the match", 18));
+        leave.AddThemeColorOverride("font_color", Look.Blood);
+        leave.Pressed += () => _confirm.Visible = true;
+        pauseBox.AddChild(leave);
+        _confirm = new HBoxContainer();
+        _confirm.AddThemeConstantOverride("separation", 8);
+        Button stay = Ui.Button("Stay", 15);
+        stay.Pressed += () => OpenMenu(false);
+        Button go = Ui.Button("Leave for the menu", 15);
+        go.Pressed += () => Leave("");
+        _confirm.AddChild(stay);
+        _confirm.AddChild(go);
+        pauseBox.AddChild(_confirm);
 
         _shots = System.Environment.GetEnvironmentVariable("CROWS_SHOTS");
         if (string.IsNullOrEmpty(_shots)) _shots = null;
         else Directory.CreateDirectory(_shots);
         string? auto = System.Environment.GetEnvironmentVariable("CROWS_AUTO");
+        if (!string.IsNullOrEmpty(auto) || _shots is not null) Sound.Muted = true; // test runs stay quiet
         if (!string.IsNullOrEmpty(auto)) StartAuto(auto.Split(':'));
         else if (_shots is not null) _ = SelfTest(_shots);
     }
@@ -175,6 +235,7 @@ public partial class Main : Node3D
         _link?.Close();
         _link = null;
         _session = null;
+        _demo = null;
         _battleShown = false;
         _endPause = -1;
         _lobby.Visible = _planning.Visible = _aftermath.Visible = _pauseMenu.Visible = false;
@@ -204,7 +265,72 @@ public partial class Main : Node3D
         if (_link is not GameHost host || host.HasRemotePlayers) speed = 1;
         else host.Speed = speed;
         _speed = speed;
-        _hud.SetSpeed(speed);
+        for (int i = 0; i < Speeds.Length; i++) _speedButtons[i].SetPressedNoSignal(Speeds[i] == speed);
+    }
+
+    /// <summary>Opens or closes the corner menu, folded back to its short form.</summary>
+    private void OpenMenu(bool open)
+    {
+        _pauseMenu.Visible = open;
+        _confirm.Visible = _controls.Visible = false;
+        _speedRow.Visible = _link is GameHost host && !host.HasRemotePlayers && _link.Session?.Match.Phase == MatchPhase.Battle;
+    }
+
+    /// <summary>Sets up the same game against bots again, after one has ended.</summary>
+    private void Replay()
+    {
+        if (_link is not GameHost { Port: 0 } host) return;
+        string name = host.Players[host.LocalPlayer].Name;
+        int[] teams = host.Players.Select(p => p.Team).ToArray();
+        Leave("");
+        StartSolo(name, teams.Length);
+        if (_link is GameHost again)
+            for (int i = 0; i < teams.Length && i < again.Slots.Count; i++) again.SetTeam(i, teams[i]);
+    }
+
+    /// <summary>
+    /// Behind the menu and the lobby, four small armies fight it out while the camera circles.
+    /// It is a plain battle with no match around it, started again whenever one ends.
+    /// </summary>
+    private void RunDemo(double delta)
+    {
+        if (_auto.Length > 0) return;
+        if (_demo is null || _demoHold > 4)
+        {
+            const int players = 4;
+            var battle = new Battle(_data.Units, Time.GetTicksUsec() | 1, players);
+            for (int p = 0; p < players; p++)
+            {
+                string faction = GameData.Factions[p % GameData.Factions.Length];
+                int[] own = Enumerable.Range(0, _data.Units.Length).Where(i => _data.Units[i].Faction == faction).ToArray();
+                for (int s = 0; s < own.Length && s < 6; s++)
+                    battle.AddSquad(p, s % 3, own[s], battle.Home(p) + FixVec2.FromInts((s % 3 - 1) * 7, s / 3 * 6 - 3));
+                battle.QueueOrder(p, 0, Order.Advance, Direction.Left);
+                battle.QueueOrder(p, 1, Order.Advance, Direction.Ahead);
+                battle.QueueOrder(p, 2, Order.Advance, Direction.Right);
+            }
+            _demo = battle;
+            _demoTime = _demoHold = 0;
+            Sound.BattleLevel = 0.12f; // the battle behind the menu only murmurs
+            _view.Begin(battle, Enumerable.Range(0, players).ToArray(), Enumerable.Repeat("", players).ToArray(), -1);
+            _view.ShowLabels(false);
+            _view.LookAt(Vector3.Zero, 96);
+        }
+
+        if (_demo.Winner is null && _demo.Tick < 150 * Battle.TicksPerSecond)
+        {
+            _demoTime += delta * Battle.TicksPerSecond;
+            for (int steps = 0; _demoTime >= 1 && steps < 4; steps++)
+            {
+                _demo.Step();
+                _view.AfterTick();
+                _demoTime -= 1;
+            }
+            _demoTime = Math.Min(_demoTime, 1);
+        }
+        else _demoHold += delta;
+        _view.Orbit((float)delta * 0.035f);
+        _view.Draw((float)Math.Clamp(_demoTime, 0, 1));
     }
 
     // ---- Every frame ----------------------------------------------------------------------
@@ -212,7 +338,14 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         if (_toastLeft > 0 && (_toastLeft -= delta) <= 0) _toast.Text = "";
-        if (_link is null) return;
+        bool inMatch = _link?.Session is not null;
+        _menuButton.Visible = inMatch;
+        if (!inMatch) _pauseMenu.Visible = false;
+        if (_link is null)
+        {
+            RunDemo(delta);
+            return;
+        }
 
         GameLink link = _link;
         link.Poll(delta);
@@ -228,6 +361,7 @@ public partial class Main : Node3D
             case LinkState.Connecting:
             case LinkState.Lobby:
                 _lobby.Tick();
+                RunDemo(delta);
                 AutoLobby();
                 return;
         }
@@ -294,6 +428,7 @@ public partial class Main : Node3D
                 _hud.Visible = false;
                 _view.ShowLabels(false);
                 _planning.Open(_link!);
+                if (match.Round > 1) Sound.Play(Cue.Seal, 0.6f);
                 break;
 
             case MatchPhase.Battle:
@@ -305,6 +440,8 @@ public partial class Main : Node3D
                 for (int seat = 0; seat < seatPlayer.Length; seat++) _view.SetBase(seat, match.Player(seatPlayer[seat]).BaseHealth);
                 _battleShown = true;
                 _sinceTick = 0;
+                Sound.BattleLevel = 1;
+                Sound.Play(Cue.Horn, 0.8f);
                 SetSpeed(1);
                 _view.ShowLabels(true);
                 _hud.Visible = true;
@@ -324,7 +461,17 @@ public partial class Main : Node3D
         _hud.Visible = false;
         _view.ShowLabels(false);
         if (_link?.Session is null) return;
-        if (_link.Session.Match.Phase is MatchPhase.Draft or MatchPhase.Finished) _aftermath.Open(_link);
+        Match match = _link.Session.Match;
+        if (match.Phase is not (MatchPhase.Draft or MatchPhase.Finished)) return;
+        _aftermath.Open(_link);
+
+        bool wonBattle = match.LastResult(_link.LocalPlayer)?.WonBattle ?? false;
+        if (match.Phase == MatchPhase.Finished)
+        {
+            bool wonMatch = match.Winner is int winner && match.Player(winner).Team == match.Player(_link.LocalPlayer).Team;
+            Sound.Play(wonMatch ? Cue.Victory : Cue.Defeat, 0.9f);
+        }
+        else Sound.Play(wonBattle ? Cue.Won : Cue.Lost, 0.7f);
     }
 
     private void Toast(string line)
@@ -340,7 +487,7 @@ public partial class Main : Node3D
         if (key.Keycode == Key.Space && inMatch && _link!.Session!.Match.Phase == MatchPhase.Battle) SetSpeed(_speed == 0 ? 1 : 0);
         else if (key.Keycode == Key.Escape)
         {
-            if (inMatch) _pauseMenu.Visible = !_pauseMenu.Visible;
+            if (inMatch) OpenMenu(!_pauseMenu.Visible);
             else if (_link is not null) Leave("");
         }
     }
@@ -485,10 +632,26 @@ public partial class Main : Node3D
                 _planning.SelectFirstMission();
                 await Wait(0.3);
                 await Shot(folder, $"{round}a-planning");
+                _planning.ShowStep(1);
+                await Wait(0.2);
+                await Shot(folder, $"{round}a2-banners");
+                _planning.ShowStep(2);
+                await Wait(0.2);
+                await Shot(folder, $"{round}a3-orders");
+                if (round == 2)
+                {
+                    _planning.ShowStep(3);
+                    await Wait(0.2);
+                    await Shot(folder, $"{round}a4-warband");
+                }
                 _planning.Confirm();
 
                 await Wait(0.5);
                 await Shot(folder, $"{round}b-deployed");
+                _view.LookAt(_view.OwnArmy(), 34);
+                await Wait(0.2);
+                await Shot(folder, $"{round}b-close");
+                _view.ResetCamera();
                 SetSpeed(4);
                 while (match.Phase == MatchPhase.Battle && match.Battle!.Tick < 14 * Battle.TicksPerSecond) await Wait(0.1);
                 if (round == 1)
@@ -498,11 +661,27 @@ public partial class Main : Node3D
                 }
                 while (match.Phase == MatchPhase.Battle && match.Battle!.Tick < 26 * Battle.TicksPerSecond) await Wait(0.1);
                 await Shot(folder, $"{round}c-battle");
+                if (round == 1)
+                {
+                    OpenMenu(true);
+                    await Wait(0.2);
+                    await Shot(folder, "1c-menu");
+                    OpenMenu(false);
+                }
+                SetSpeed(0);
+                _view.LookAt(_view.OwnArmy(), 40);
+                await Wait(0.2);
+                await Shot(folder, $"{round}c-close");
+                _view.ResetCamera();
+                SetSpeed(4);
                 while (match.Phase == MatchPhase.Battle || _endPause >= 0) await Wait(0.1);
 
                 await Wait(0.4);
                 await Shot(folder, $"{round}d-aftermath");
                 if (match.Phase != MatchPhase.Draft) break;
+                _aftermath.ShowDraft();
+                await Wait(0.3);
+                await Shot(folder, $"{round}d2-draft");
                 _link.Send(Command.Pick(me, 0));
                 await Wait(0.3);
                 await Shot(folder, $"{round}e-drafted");

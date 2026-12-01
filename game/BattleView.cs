@@ -24,8 +24,8 @@ public partial class BattleView : Node3D
 
     public static readonly string[] BannerNames = { "Vanguard", "Main body", "Reserve" };
     private const int CrowCount = 96;
-    private const int Kinds = 6;
-    private const int Foot = 0, Mounted = 1, Large = 2, Archer = 3, Caster = 4, Hero = 5;
+    private const int Kinds = 7;
+    private const int Foot = 0, Mounted = 1, Large = 2, Archer = 3, Caster = 4, Hero = 5, Siege = 6;
 
     private struct Effect
     {
@@ -76,41 +76,59 @@ public partial class BattleView : Node3D
         var environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.07f, 0.08f, 0.09f),
+            BackgroundColor = Mist,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color(0.75f, 0.78f, 0.85f),
-            AmbientLightEnergy = 0.7f,
+            AmbientLightColor = new Color(0.72f, 0.76f, 0.86f),
+            AmbientLightEnergy = 0.62f,
+            // The moor fades into mist well before the edge of the ground can be seen.
+            FogEnabled = true,
+            FogLightColor = Mist,
+            FogDensity = 0.0013f,
+            FogSkyAffect = 1,
         };
         AddChild(new WorldEnvironment { Environment = environment });
 
-        var sun = new DirectionalLight3D { LightEnergy = 1.1f, ShadowEnabled = false };
+        var sun = new DirectionalLight3D
+        {
+            LightEnergy = 1.15f,
+            LightColor = new Color(1.0f, 0.95f, 0.86f),
+            ShadowEnabled = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
+            DirectionalShadowMaxDistance = 320,
+            ShadowOpacity = 0.6f,
+        };
         AddChild(sun);
-        sun.RotationDegrees = new Vector3(-55, -35, 0);
+        sun.RotationDegrees = new Vector3(-48, -35, 0);
 
         _camera = new Camera3D { Fov = 42, Far = 600 };
         AddChild(_camera);
         PlaceCamera();
 
         // The field: muddy ground, a little larger than the ring's starting size.
+        // The moor: rough grass as far as the mist, and a paler, trampled field inside it.
         AddChild(new MeshInstance3D
         {
-            Mesh = new CylinderMesh { TopRadius = 66, BottomRadius = 66, Height = 0.2f, RadialSegments = 96 },
-            MaterialOverride = Flat(new Color(0.23f, 0.27f, 0.19f)),
-            Position = new Vector3(0, -0.1f, 0),
+            Mesh = new PlaneMesh { Size = new Vector2(900, 900) },
+            MaterialOverride = Ground(new Color(0.13f, 0.17f, 0.11f), new Color(0.22f, 0.25f, 0.15f), 60, 3),
+            Position = new Vector3(0, -0.12f, 0),
         });
-        AddChild(Ring(Battle.CentreRadius, new Color(0.36f, 0.40f, 0.30f), 0.12f));
+        AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 66, BottomRadius = 66, Height = 0.1f, RadialSegments = 96 },
+            MaterialOverride = Ground(new Color(0.20f, 0.24f, 0.15f), new Color(0.33f, 0.33f, 0.21f), 9, 11),
+            Position = new Vector3(0, -0.05f, 0),
+        });
+        AddChild(Ring(66, new Color(0.11f, 0.12f, 0.09f), 0.35f));
+        AddChild(Ring(Battle.CentreRadius, new Color(0.40f, 0.40f, 0.28f), 0.14f));
+        Scatter(Models.Tree(), new Color(0.10f, 0.09f, 0.08f), 150, 72, 190, 1.0f, 2.4f, 1);
+        Scatter(Models.Stone(), new Color(0.33f, 0.34f, 0.33f), 60, 69, 150, 0.6f, 1.6f, 2);
 
         _bases = new Node3D();
         AddChild(_bases);
 
         Mesh[] shapes =
         {
-            new CapsuleMesh { Radius = 0.4f, Height = 1.5f, RadialSegments = 8, Rings = 2 },
-            new BoxMesh { Size = new Vector3(0.75f, 1.2f, 1.8f) },
-            new SphereMesh { Radius = 0.5f, Height = 1.1f, RadialSegments = 10, Rings = 5 },
-            new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.5f, Height = 1.5f, RadialSegments = 6, Rings = 1 },
-            new CylinderMesh { TopRadius = 0.55f, BottomRadius = 0.2f, Height = 1.6f, RadialSegments = 4, Rings = 1 },
-            new BoxMesh { Size = new Vector3(0.9f, 2.0f, 0.9f) },
+            Models.Foot(), Models.Mounted(), Models.Monster(), Models.Archer(), Models.Caster(), Models.Hero(), Models.Siege(),
         };
         for (int k = 0; k < Kinds; k++)
         {
@@ -141,10 +159,14 @@ public partial class BattleView : Node3D
         _crows = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            Mesh = new SphereMesh { Radius = 0.55f, Height = 0.7f, RadialSegments = 6, Rings = 3 },
+            Mesh = Models.Crow(),
         };
         _crows.InstanceCount = CrowCount;
-        AddChild(new MultiMeshInstance3D { Multimesh = _crows, MaterialOverride = Flat(new Color(0.03f, 0.03f, 0.04f)) });
+        AddChild(new MultiMeshInstance3D
+        {
+            Multimesh = _crows,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.03f, 0.03f, 0.04f), Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+        });
         DrawCrows(Battle.RingStartRadius, 0);
     }
 
@@ -173,9 +195,7 @@ public partial class BattleView : Node3D
         Learn();
 
         _toHome = ToWorld(battle.Home(Math.Max(localSeat, 0))).Normalized();
-        _focus = _toHome * 9;
-        _distance = battle.PlayerCount > 2 ? 128 : 108;
-        PlaceCamera();
+        ResetCamera();
         _currentRing = _previousRing = (float)Battle.RingRadiusAt(battle.Tick).ToDouble();
 
         foreach (Node child in _bases.GetChildren()) child.QueueFree();
@@ -186,19 +206,20 @@ public partial class BattleView : Node3D
         {
             Color colour = ColourOfSeat(seat);
             Vector3 home = ToWorld(battle.Home(seat));
-            _bases.AddChild(new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = 1.6f, BottomRadius = 2.2f, Height = 3.2f, RadialSegments = 12 },
-                MaterialOverride = Flat(colour.Darkened(0.35f)),
-                Position = home + new Vector3(0, 1.6f, 0),
-            });
-            Node3D zone = Ring(Battle.ZoneRadius, colour.Darkened(0.2f), 0.14f);
+            Node3D keep = Models.Keep(colour);
+            keep.Position = home;
+            // The gate looks out over the field.
+            keep.Rotation = new Vector3(0, Mathf.Atan2(-home.X, -home.Z), 0);
+            _bases.AddChild(keep);
+            Node3D zone = Ring(Battle.ZoneRadius, colour.Darkened(0.1f), 0.16f);
             zone.Position = home;
             _bases.AddChild(zone);
 
             Label3D name = FieldLabel(colour.Lightened(0.5f), 26);
-            name.Position = home + new Vector3(0, 6.5f, 0);
+            name.Position = home + new Vector3(0, 9.5f, 0);
             name.Text = seatNames[seat];
+            // The viewer knows which keep is theirs: the camera stands behind it.
+            name.Visible = seat != localSeat;
             _bases.AddChild(name);
             _baseLabels[seat] = name;
         }
@@ -275,7 +296,7 @@ public partial class BattleView : Node3D
             UnitDef def = battle.Defs[unit.TypeIndex];
             bool hero = battle.HeroUnit(unit.Owner) == i;
             _kind[i] = hero ? Hero : KindOf(def);
-            _scales[i] = hero ? new Vector3(1.5f, 1.5f, 1.5f) : ScaleOf(def);
+            _scales[i] = hero ? new Vector3(1.8f, 1.8f, 1.8f) : ScaleOf(def);
             _colours[i] = hero ? ColourOfSeat(unit.Owner).Lightened(0.65f) : ColourOf(ColourOfSeat(unit.Owner), def);
             _current[i] = _previous[i] = ToWorld(unit.Position);
             Vector3 toCentre = -_current[i];
@@ -333,6 +354,7 @@ public partial class BattleView : Node3D
             if (_fallenAt.Remove(key, out int unit) && !units[unit].Alive) Hide(unit);
         }
 
+        Listen();
         foreach (BattleEvent e in _battle.Events)
         {
             if (_effects.Count >= 900) break;
@@ -349,6 +371,44 @@ public partial class BattleView : Node3D
 
         _previousRing = _currentRing;
         _currentRing = (float)Battle.RingRadiusAt(_battle.Tick).ToDouble();
+    }
+
+    private int _heardAlive = -1;
+
+    /// <summary>Turns what happened this tick into sound: a few voices for the whole field, not one per soldier.</summary>
+    private void Listen()
+    {
+        Battle battle = _battle!;
+        int shots = 0, blasts = 0, charges = 0, raises = 0, heals = 0;
+        foreach (BattleEvent e in battle.Events)
+        {
+            switch (e.Kind)
+            {
+                case BattleEventKind.Shot: shots++; break;
+                case BattleEventKind.Blast: blasts++; break;
+                case BattleEventKind.Charge: charges++; break;
+                case BattleEventKind.Raise: raises++; break;
+                default: heals++; break;
+            }
+        }
+        if (shots > 0) Sound.Battle(Cue.Arrow, 0.25f + Math.Min(0.4f, shots * 0.03f), 110);
+        if (blasts > 0) Sound.Battle(Cue.Blast, 0.75f, 250);
+        if (charges > 0) Sound.Battle(Cue.Charge, 0.7f, 900);
+        if (raises > 0) Sound.Battle(Cue.Raise, 0.35f, 1500);
+        if (heals > 0) Sound.Battle(Cue.Heal, 0.25f, 1200);
+
+        int alive = 0;
+        for (int p = 0; p < battle.PlayerCount; p++) alive += battle.AliveCount(p);
+        int fell = _heardAlive - alive;
+        if (_heardAlive >= 0 && fell > 0)
+        {
+            Sound.Battle(Cue.Clash, 0.3f + Math.Min(0.4f, fell * 0.06f), 90);
+            if (fell >= 3) Sound.Battle(Cue.Thud, 0.45f, 160);
+        }
+        _heardAlive = alive;
+
+        if (battle.Tick > 1 && battle.Tick % Battle.BeatTicks == 1) Sound.Battle(Cue.Beat, 0.7f);
+        if (battle.Tick == Battle.RingStartTick) Sound.Battle(Cue.Crows, 0.8f);
     }
 
     private void Hide(int unit)
@@ -374,20 +434,18 @@ public partial class BattleView : Node3D
                 if (_fallen[i]) continue;
                 _fallen[i] = true;
                 if (_hidden[i]) continue;
-                Vector3 size = _scales[i];
-                var lying = new Vector3(size.X * 1.2f, 0.16f, size.Z * 1.2f);
-                mesh.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(lying), new Vector3(_current[i].X, 0.08f, _current[i].Z)));
-                mesh.SetInstanceColor(i, _colours[i].Darkened(0.72f));
+                // Fallen on its back, a little this way or that.
+                var fallen = new Basis(Vector3.Up, _yaw[i] + (i % 7 - 3) * 0.5f) * new Basis(Vector3.Right, -Mathf.Pi / 2);
+                float girth = _kind[i] is Large or Siege ? 0.45f : 0.2f;
+                mesh.SetInstanceTransform(i, new Transform3D(fallen.Scaled(_scales[i]), new Vector3(_current[i].X, girth * _scales[i].Y, _current[i].Z)));
+                mesh.SetInstanceColor(i, _colours[i].Darkened(0.62f));
                 _fallenAt[(units[i].Position.X.Raw, units[i].Position.Y.Raw)] = i;
                 continue;
             }
             Vector3 scale = _scales[i];
             Vector3 position = _previous[i].Lerp(_current[i], alpha);
-            position.Y = 0.65f * scale.Y;
-            Basis basis = _kind[i] is Mounted or Archer or Caster
-                ? new Basis(Vector3.Up, _yaw[i]).Scaled(scale)
-                : Basis.Identity.Scaled(scale);
-            mesh.SetInstanceTransform(i, new Transform3D(basis, position));
+            position.Y = 0;
+            mesh.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, _yaw[i]).Scaled(scale), position));
 
             if (units[i].Owner != _localSeat) continue;
             sums[units[i].Banner] += position;
@@ -402,7 +460,7 @@ public partial class BattleView : Node3D
             if (!label.Visible) continue;
             Vector3 centre = sums[b] / counts[b];
             // Stacked up the screen so that banners fighting in one place can still be told apart.
-            label.Position = new Vector3(centre.X, 4.5f, centre.Z) - _toHome * (3.2f * b);
+            label.Position = new Vector3(centre.X, 5.5f, centre.Z) - _toHome * (3.2f * b);
             label.Text = BannerText(b);
         }
 
@@ -516,6 +574,46 @@ public partial class BattleView : Node3D
         PlaceCamera();
     }
 
+    /// <summary>Moves the camera to look at a point on the field from a given distance.</summary>
+    public void LookAt(Vector3 focus, float distance)
+    {
+        _focus = focus;
+        _distance = distance;
+        PlaceCamera();
+    }
+
+    /// <summary>Swings the camera around the point it is looking at, for the battle behind the menu.</summary>
+    public void Orbit(float radians)
+    {
+        _toHome = _toHome.Rotated(Vector3.Up, radians);
+        PlaceCamera();
+    }
+
+    /// <summary>Puts the camera back where a battle starts: the whole field, seen from the viewer's base.</summary>
+    public void ResetCamera()
+    {
+        // Looking a little towards the viewer's own base keeps it clear of the banner cards.
+        _focus = _toHome * 17;
+        _distance = _battle is not null && _battle.PlayerCount > 2 ? 128 : 108;
+        PlaceCamera();
+    }
+
+    /// <summary>The middle of the viewer's own army, or of the field if they have none.</summary>
+    public Vector3 OwnArmy()
+    {
+        if (_battle is null || _localSeat < 0) return Vector3.Zero;
+        Vector3 sum = Vector3.Zero;
+        int count = 0;
+        var units = _battle.Units;
+        for (int i = 0; i < _known; i++)
+        {
+            if (!units[i].Alive || units[i].Owner != _localSeat) continue;
+            sum += _current[i];
+            count++;
+        }
+        return count == 0 ? Vector3.Zero : sum / count;
+    }
+
     private void PlaceCamera()
     {
         // High and behind the viewer's own base, looking across the field.
@@ -539,7 +637,7 @@ public partial class BattleView : Node3D
         _labelsShown = shown;
         foreach (Label3D label in _bannerLabels)
             if (!shown) label.Visible = false;
-        foreach (Label3D label in _baseLabels) label.Visible = shown;
+        for (int seat = 0; seat < _baseLabels.Length; seat++) _baseLabels[seat].Visible = shown && seat != _localSeat;
     }
 
     private void DrawCrows(float radius, float time)
@@ -548,38 +646,77 @@ public partial class BattleView : Node3D
         {
             float angle = Mathf.Tau * i / CrowCount + time * 0.12f;
             float bob = 2.2f + 0.8f * Mathf.Sin(time * 2.3f + i * 1.7f);
-            var position = new Vector3(Mathf.Cos(angle) * radius, bob, Mathf.Sin(angle) * radius);
-            _crows.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1.5f, 0.6f, 0.9f)), position));
+            var position = new Vector3(Mathf.Cos(angle) * radius, bob + 1.5f, Mathf.Sin(angle) * radius);
+            // Nose along the circle, rocking from wing to wing.
+            var flight = new Basis(Vector3.Up, -angle) * new Basis(Vector3.Forward, 0.45f * Mathf.Sin(time * 5 + i * 2.1f));
+            _crows.SetInstanceTransform(i, new Transform3D(flight.Scaled(Vector3.One * 1.7f), position));
         }
     }
 
     private static int KindOf(UnitDef def) =>
+        def.Id == "trebuchet" ? Siege :
         def.Role == "heavy" ? Large :
         Array.IndexOf(def.Tags, "mounted") >= 0 ? Mounted :
         def.Role == "ranged" ? Archer :
         def.Role == "caster" ? Caster : Foot;
 
-    private static Vector3 ScaleOf(UnitDef def) => def.Role switch
+    private static Vector3 ScaleOf(UnitDef def) => 1.25f * (def.Role switch
     {
-        "heavy" => def.Id == "trebuchet" ? new Vector3(2.4f, 2.0f, 2.4f) : new Vector3(3.4f, 3.0f, 3.4f),
+        "heavy" => def.Id == "trebuchet" ? new Vector3(2.2f, 2.2f, 2.2f) : new Vector3(3.0f, 3.0f, 3.0f),
         "shock" => new Vector3(1.0f, 1.0f, 1.0f),
-        "line" => new Vector3(1.15f, 1.1f, 1.15f),
-        "ranged" => new Vector3(0.9f, 0.95f, 0.9f),
-        "caster" => new Vector3(1.1f, 1.3f, 1.1f),
-        _ => new Vector3(0.85f, 0.8f, 0.85f),
-    };
+        "line" => new Vector3(1.2f, 1.2f, 1.2f),
+        "ranged" => new Vector3(1.0f, 1.0f, 1.0f),
+        "caster" => new Vector3(1.25f, 1.25f, 1.25f),
+        _ => new Vector3(0.95f, 0.95f, 0.95f),
+    });
 
     /// <summary>The player's colour, shaded by role so a glance tells chaff from line from archers.</summary>
     private static Color ColourOf(Color colour, UnitDef def) => def.Role switch
     {
-        "chaff" => colour.Darkened(0.30f),
-        "ranged" => colour.Lightened(0.40f),
-        "caster" => colour.Lightened(0.55f),
-        "heavy" => colour.Darkened(0.10f),
-        _ => colour,
+        "chaff" => colour.Darkened(0.18f),
+        "ranged" => colour.Lightened(0.30f),
+        "caster" => colour.Lightened(0.50f),
+        "line" => colour.Lightened(0.08f),
+        _ => colour.Lightened(0.04f),
     };
 
+    private static readonly Color Mist = new(0.20f, 0.23f, 0.26f);
+
     private static StandardMaterial3D Flat(Color colour) => new() { AlbedoColor = colour, Roughness = 1 };
+
+    /// <summary>Mottled ground: a noise pattern between two colours, repeated across the mesh.</summary>
+    private static StandardMaterial3D Ground(Color low, Color high, float repeats, int seed)
+    {
+        var ramp = new Gradient();
+        ramp.SetColor(0, low);
+        ramp.SetColor(1, high);
+        var noise = new NoiseTexture2D
+        {
+            Width = 512,
+            Height = 512,
+            Seamless = true,
+            ColorRamp = ramp,
+            Noise = new FastNoiseLite { Seed = seed, Frequency = 0.012f, FractalOctaves = 5, NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth },
+        };
+        return new StandardMaterial3D { AlbedoTexture = noise, Roughness = 1, Uv1Scale = new Vector3(repeats, repeats, 1) };
+    }
+
+    /// <summary>Strews one model around the outside of the field. Decoration only: nothing in the game knows it is there.</summary>
+    private void Scatter(Mesh mesh, Color colour, int count, float from, float to, float small, float large, int seed)
+    {
+        var random = new System.Random(seed);
+        var many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count };
+        for (int i = 0; i < count; i++)
+        {
+            double angle = random.NextDouble() * Math.PI * 2;
+            // Thick near the field, thinning out toward the mist.
+            double distance = from + (to - from) * Math.Pow(random.NextDouble(), 1.6);
+            float size = small + (large - small) * (float)random.NextDouble();
+            var basis = new Basis(Vector3.Up, (float)(random.NextDouble() * Math.PI * 2)).Scaled(Vector3.One * size);
+            many.SetInstanceTransform(i, new Transform3D(basis, new Vector3((float)(Math.Cos(angle) * distance), 0, (float)(Math.Sin(angle) * distance))));
+        }
+        AddChild(new MultiMeshInstance3D { Multimesh = many, MaterialOverride = Flat(colour) });
+    }
 
     private static MeshInstance3D Ring(float radius, Color colour, float width) => new()
     {

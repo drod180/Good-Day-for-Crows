@@ -162,8 +162,8 @@ public static class MissionScoring
     /// </summary>
     public static bool LockReleased(MissionDef mission, Battle battle, int seat, Direction chosen) => mission.Id switch
     {
-        "not_one_step_back" => ArmiesOutlasted(battle, seat) >= 1,
-        "all_in" => battle.EliminatedAtTick(AllInTarget(battle, seat, chosen)) >= 0,
+        "not_one_step_back" => ArmiesOutlasted(battle, seat) >= HalfTheField(battle),
+        "all_in" => Outlived(battle, seat, AllInTarget(battle, seat, chosen)),
         "shield_ring" => battle.Tick >= Battle.RingClosedTick && battle.EliminatedAtTick(seat) < 0,
         _ => false,
     };
@@ -188,7 +188,7 @@ public static class MissionScoring
         switch (id)
         {
             case "last_man_standing":
-                return battle.Winner is int last && battle.Team(last) == battle.Team(seat) && battle.EliminatedAtTick(seat) < 0;
+                return battle.Winner is int last && last >= 0 && battle.Team(last) == battle.Team(seat) && battle.EliminatedAtTick(seat) < 0;
 
             case "die_well":
             {
@@ -199,12 +199,12 @@ public static class MissionScoring
                     int theirs = battle.EliminatedAtTick(p);
                     if (p != seat && theirs >= 0 && theirs < mine) return false;
                 }
-                return battle.PercentOfSupply(seat, battle.KillValue(seat)) >= 100;
+                return battle.PercentOfSupply(seat, battle.KillValue(seat)) >= 60;
             }
 
             case "not_one_step_back":
                 // The lock is what stops the falling back; this only checks the outlasting.
-                return ArmiesOutlasted(battle, seat) >= 1;
+                return ArmiesOutlasted(battle, seat) >= HalfTheField(battle);
 
             case "untouched_reserve":
             {
@@ -219,7 +219,7 @@ public static class MissionScoring
                     squads++;
                 }
                 long others = battle.KillValue(seat) - battle.KillValue(seat, reserve);
-                return squads > 0 && battle.PercentOfSupply(seat, others) >= 50;
+                return squads > 0 && battle.PercentOfSupply(seat, others) >= 35;
             }
 
             case "protect_the_engines":
@@ -258,15 +258,25 @@ public static class MissionScoring
             }
 
             case "all_in":
-                return battle.EliminatedAtTick(AllInTarget(battle, seat, chosen)) >= 0;
+                return Outlived(battle, seat, AllInTarget(battle, seat, chosen));
 
             case "shield_ring":
-                return AliveWhenClosed(battle, seat);
+                // Standing behind the shields is not enough: the ring has to have drawn blood.
+                return AliveWhenClosed(battle, seat) && battle.PercentOfSupply(seat, battle.KillValue(seat)) >= 25;
 
             case "perfect_formation":
-                for (int b = 0; b < Battle.BannersPerPlayer; b++)
-                    if (battle.SquadsAlive(seat, b) == 0) return false;
-                return true;
+            {
+                // Every banner must still have a squad standing when the crows start to close,
+                // or at the end of a battle that never got that far.
+                var standing = new bool[Battle.BannersPerPlayer];
+                for (int s = 0; s < battle.SquadCount; s++)
+                {
+                    SquadRecord squad = battle.Squad(s);
+                    if (squad.Extra || squad.Owner != seat) continue;
+                    if (squad.Alive > 0 || squad.DestroyedAtTick >= Battle.RingStartTick) standing[squad.Banner] = true;
+                }
+                return standing.All(b => b);
+            }
 
             default:
                 throw new ArgumentException($"No rule for mission '{id}'.", nameof(id));
@@ -336,6 +346,16 @@ public static class MissionScoring
             default:
                 throw new ArgumentException($"No rule for mission '{id}'.", nameof(id));
         }
+    }
+
+    /// <summary>Half of the other armies, rounded up: 1 of 1 or 2, 2 of 3 or 4, and so on.</summary>
+    public static int HalfTheField(Battle battle) => Math.Max(1, battle.PlayerCount / 2);
+
+    /// <summary>True if the other army has fallen and this one was still standing when it did.</summary>
+    private static bool Outlived(Battle battle, int seat, int other)
+    {
+        int theirs = battle.EliminatedAtTick(other), mine = battle.EliminatedAtTick(seat);
+        return theirs >= 0 && (mine < 0 || mine > theirs);
     }
 
     /// <summary>Other armies that fell while this one still stood.</summary>

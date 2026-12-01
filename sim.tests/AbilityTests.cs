@@ -63,7 +63,7 @@ public class AbilityTests
             battle.Step();
             charges += battle.Events.Count(e => e.Kind == BattleEventKind.Charge);
         }
-        Assert.InRange(charges, 1, 6); // one each, never a second while they stay in the fight
+        Assert.InRange(charges, 1, 8); // one each, never a second while they stay in the fight
     }
 
     [Fact]

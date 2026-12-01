@@ -12,9 +12,14 @@ public enum MatchPhase
 /// <summary>The numbers a match runs on. All are first guesses to tune in playtests.</summary>
 public sealed class MatchRules
 {
-    public int BaseHealth { get; init; } = 100;
+    public int BaseHealth { get; init; } = 120;
     public int SupplyCapStart { get; init; } = 12;
     public int SupplyCapPerRound { get; init; } = 2;
+    /// <summary>A battered base calls up more men: 1 extra supply for every this much base health lost.</summary>
+    public int BaseLossPerRallySupply { get; init; } = 20;
+    public int MaxRallySupply { get; init; } = 4;
+    /// <summary>The most a winner's surviving supply can add to the damage a loser's base takes.</summary>
+    public int MaxSurvivorDamage { get; init; } = 6;
     public int FreeRerollsPerMatch { get; init; } = 1;
 
     /// <summary>A loser's base takes this much, plus the per-round amount times the round number...</summary>
@@ -246,7 +251,12 @@ public sealed partial class Match
 
     public int SupplyCap(int player) =>
         _rules.SupplyCapStart + (Round - 1) * _rules.SupplyCapPerRound
-        + (_players[player].DoctrineList.Contains("deep_reserves") ? 2 : 0);
+        + (_players[player].DoctrineList.Contains("deep_reserves") ? 2 : 0)
+        + RallySupply(player);
+
+    /// <summary>Extra supply a player fields for the base health they have lost. It is how a match stays open.</summary>
+    public int RallySupply(int player) => _rules.BaseLossPerRallySupply <= 0 ? 0
+        : Math.Clamp((_rules.BaseHealth - _players[player].BaseHealth) / _rules.BaseLossPerRallySupply, 0, _rules.MaxRallySupply);
 
     public int MissionSlots => StepFor(_data.MissionRules.SlotsByRound, s => s.FromRound, Round).Slots;
 
@@ -521,7 +531,7 @@ public sealed partial class Match
         long alive = 0;
         for (int seat = 0; seat < _seatToPlayer.Length; seat++)
             if (Won(seat)) alive += battle.AliveValue(seat);
-        int survivors = (int)(alive / battle.ValueScale);
+        int survivors = Math.Min(_rules.MaxSurvivorDamage, (int)(alive / battle.ValueScale));
 
         for (int seat = 0; seat < _seatToPlayer.Length; seat++)
         {

@@ -7,34 +7,31 @@ using Godot;
 namespace Crows.Game;
 
 /// <summary>
-/// The battle screen's controls: the state of the match along the top, every player's
-/// standing down the right, and one panel per banner in the bottom-left corner with its
-/// order, direction and formation. A button shows what the banner will do from the next
-/// command beat; a button a mission forbids is greyed out.
+/// The battle screen's controls, kept to the edges so the field stays clear: the clock and
+/// command beat at the top, the round and missions in the top-left corner, and one card per
+/// banner along the bottom with its order, direction and formation. Everyone's standing
+/// shows while Tab is held. A choice a mission forbids is greyed out.
 /// </summary>
 public partial class Hud : CanvasLayer
 {
     private static readonly Order[] Orders = { Order.Advance, Order.Hold, Order.FallBack };
     private static readonly Direction[] Directions = { Direction.Left, Direction.Ahead, Direction.Right, Direction.AllAround };
     private static readonly Formation[] Formations = { Formation.Line, Formation.Wedge, Formation.ShieldWall, Formation.Loose };
-    private static readonly float[] Speeds = { 0, 1, 2, 4 };
-    private static readonly string[] SpeedNames = { "Pause", "1x", "2x", "4x" };
 
     public event Action<int, Order, Direction>? OrderChosen;
     public event Action<int, Formation>? FormationChosen;
-    public event Action<float>? SpeedChosen;
 
     private Control _root = null!;
-    private Label _status = null!, _clock = null!, _missions = null!, _flash = null!, _watching = null!;
+    private Label _status = null!, _clock = null!, _ring = null!, _missions = null!, _flash = null!, _watching = null!;
     private ProgressBar _beat = null!;
-    private VBoxContainer _banners = null!, _standings = null!;
-    private HBoxContainer _speedRow = null!;
-    private readonly Label[] _bannerTitle = new Label[3];
+    private HBoxContainer _banners = null!;
+    private PanelContainer _standingsPanel = null!;
+    private VBoxContainer _standings = null!;
+    private readonly Label[] _bannerCount = new Label[3];
     private readonly Label[] _bannerNow = new Label[3];
-    private readonly Button[,] _orderButtons = new Button[3, 3];
-    private readonly Button[,] _directionButtons = new Button[3, 4];
-    private readonly Button[,] _formationButtons = new Button[3, 4];
-    private readonly Button[] _speedButtons = new Button[4];
+    private readonly OptionButton[] _orderPick = new OptionButton[3];
+    private readonly OptionButton[] _directionPick = new OptionButton[3];
+    private readonly OptionButton[] _formationPick = new OptionButton[3];
     private Label[] _standingLabels = Array.Empty<Label>();
     private double _flashLeft;
     private Match? _match;
@@ -46,60 +43,57 @@ public partial class Hud : CanvasLayer
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
 
-        // Top bar.
-        var top = new PanelContainer();
-        top.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
-        _root.AddChild(top);
-        var topRow = new HBoxContainer();
-        topRow.AddThemeConstantOverride("separation", 24);
-        top.AddChild(Ui.Margin(topRow, 12, 6));
-
-        _status = Ui.Text("", 20);
-        _status.CustomMinimumSize = new Vector2(420, 0);
-        topRow.AddChild(_status);
-        topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-
-        var beatBox = new VBoxContainer { CustomMinimumSize = new Vector2(420, 0) };
-        _clock = Ui.Text("", 16);
-        _clock.HorizontalAlignment = HorizontalAlignment.Center;
-        _beat = new ProgressBar { MinValue = 0, MaxValue = Battle.BeatTicks, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 14) };
-        beatBox.AddChild(_clock);
-        beatBox.AddChild(_beat);
-        topRow.AddChild(beatBox);
-        topRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-
-        _speedRow = new HBoxContainer { CustomMinimumSize = new Vector2(420, 0), Alignment = BoxContainer.AlignmentMode.End };
-        for (int i = 0; i < Speeds.Length; i++)
-        {
-            float speed = Speeds[i];
-            var button = new Button { Text = SpeedNames[i], ToggleMode = true, FocusMode = Control.FocusModeEnum.None };
-            button.Pressed += () => SpeedChosen?.Invoke(speed);
-            _speedRow.AddChild(button);
-            _speedButtons[i] = button;
-        }
-        topRow.AddChild(_speedRow);
-
-        // Your missions, under the top bar on the left.
-        _missions = Ui.Outlined("", 16);
-        _missions.Position = new Vector2(14, 64);
+        // The round and your missions, top left.
+        _status = Ui.Outlined("", 18);
+        _status.Position = new Vector2(14, 10);
+        _root.AddChild(_status);
+        _missions = Ui.Outlined("", 15);
+        _missions.Position = new Vector2(14, 40);
+        // Kept narrow so a long mission wraps instead of running under the clock.
+        _missions.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _missions.CustomMinimumSize = new Vector2(580, 0);
         _root.AddChild(_missions);
 
-        // Everyone's standing, under the top bar on the right.
-        var standingsPanel = new PanelContainer();
-        standingsPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-        standingsPanel.GrowHorizontal = Control.GrowDirection.Begin;
-        standingsPanel.Position += new Vector2(-10, 64);
-        standingsPanel.SelfModulate = new Color(1, 1, 1, 0.8f);
+        // The clock and the command beat, top centre.
+        var clockPanel = new PanelContainer();
+        clockPanel.AddThemeStyleboxOverride("panel", Look.Box(new Color(0.07f, 0.075f, 0.09f, 0.88f), Look.GoldDim, 1, 5));
+        clockPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
+        clockPanel.GrowHorizontal = Control.GrowDirection.Both;
+        clockPanel.Position += new Vector2(0, 10);
+        var clockBox = new VBoxContainer { CustomMinimumSize = new Vector2(320, 0) };
+        clockBox.AddThemeConstantOverride("separation", 2);
+        clockPanel.AddChild(Ui.Margin(clockBox, 14, 6));
+        _clock = Ui.Text("", 22);
+        _clock.HorizontalAlignment = HorizontalAlignment.Center;
+        _beat = new ProgressBar { MinValue = 0, MaxValue = Battle.BeatTicks, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 8) };
+        _ring = Ui.Text("", 13);
+        _ring.HorizontalAlignment = HorizontalAlignment.Center;
+        _ring.AddThemeColorOverride("font_color", Look.Faint);
+        clockBox.AddChild(_clock);
+        clockBox.AddChild(_beat);
+        clockBox.AddChild(_ring);
+        _root.AddChild(clockPanel);
+
+        // Everyone's standing, top right, while Tab is held.
+        Label hint = Ui.Outlined("Tab: standings", 14);
+        hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        hint.GrowHorizontal = Control.GrowDirection.Begin;
+        hint.Position += new Vector2(-96, 16);
+        _root.AddChild(hint);
+        _standingsPanel = new PanelContainer { Visible = false };
+        _standingsPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+        _standingsPanel.GrowHorizontal = Control.GrowDirection.Begin;
+        _standingsPanel.Position += new Vector2(-10, 52);
         _standings = new VBoxContainer();
-        standingsPanel.AddChild(Ui.Margin(_standings, 10, 6));
-        _root.AddChild(standingsPanel);
+        _standingsPanel.AddChild(Ui.Margin(_standings, 12, 8));
+        _root.AddChild(_standingsPanel);
 
         _flash = Ui.Outlined("", 24);
         _flash.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
         _flash.Position += new Vector2(0, 110);
         _flash.GrowHorizontal = Control.GrowDirection.Both;
         _flash.HorizontalAlignment = HorizontalAlignment.Center;
-        _flash.AddThemeColorOverride("font_color", new Color(1, 0.8f, 0.4f));
+        _flash.AddThemeColorOverride("font_color", Look.Gold);
         _root.AddChild(_flash);
 
         _watching = Ui.Outlined("Your base has fallen. You are watching the rest of the match.", 20);
@@ -109,57 +103,53 @@ public partial class Hud : CanvasLayer
         _watching.Position += new Vector2(0, -24);
         _root.AddChild(_watching);
 
-        // One panel per banner, stacked in the bottom-left corner so the field stays clear.
-        _banners = new VBoxContainer();
-        _banners.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
+        // One card per banner along the bottom.
+        _banners = new HBoxContainer();
+        _banners.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
+        _banners.GrowHorizontal = Control.GrowDirection.Both;
         _banners.GrowVertical = Control.GrowDirection.Begin;
-        _banners.Position += new Vector2(10, -10);
-        _banners.AddThemeConstantOverride("separation", 8);
+        _banners.Position += new Vector2(0, -12);
+        _banners.AddThemeConstantOverride("separation", 10);
         _root.AddChild(_banners);
 
         for (int b = 0; b < 3; b++)
         {
             int banner = b;
             var panel = new PanelContainer();
+            StyleBoxFlat frame = Look.Box(new Color(0.08f, 0.085f, 0.10f, 0.90f), Look.Edge, 1, 5);
+            frame.BorderWidthTop = 3;
+            frame.BorderColor = Look.GoldDim;
+            panel.AddThemeStyleboxOverride("panel", frame);
             var box = new VBoxContainer();
-            panel.AddChild(Ui.Margin(box, 10, 8));
+            box.AddThemeConstantOverride("separation", 4);
+            panel.AddChild(Ui.Margin(box, 12, 8));
             _banners.AddChild(panel);
 
-            _bannerTitle[b] = Ui.Text(BattleView.BannerNames[b], 18);
-            _bannerNow[b] = Ui.Text("", 14);
-            _bannerNow[b].Modulate = new Color(1, 1, 1, 0.75f);
-            box.AddChild(_bannerTitle[b]);
+            var head = new HBoxContainer();
+            Label title = Ui.Text(BattleView.BannerNames[b], 20);
+            title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _bannerCount[b] = Ui.Text("", 14);
+            _bannerCount[b].AddThemeColorOverride("font_color", Look.Faint);
+            head.AddChild(title);
+            head.AddChild(_bannerCount[b]);
+            box.AddChild(head);
+
+            var picks = new HBoxContainer();
+            picks.AddThemeConstantOverride("separation", 4);
+            _orderPick[b] = Pick(Orders.Select(Words.Of), 112);
+            _orderPick[b].ItemSelected += index => OrderChosen?.Invoke(banner, Orders[index], Shown(banner).Direction);
+            _directionPick[b] = Pick(Directions.Select(Words.Of), 118);
+            _directionPick[b].ItemSelected += index => OrderChosen?.Invoke(banner, Shown(banner).Order, Directions[index]);
+            _formationPick[b] = Pick(Formations.Select(Words.Of), 124);
+            _formationPick[b].ItemSelected += index => FormationChosen?.Invoke(banner, Formations[index]);
+            picks.AddChild(_orderPick[b]);
+            picks.AddChild(_directionPick[b]);
+            picks.AddChild(_formationPick[b]);
+            box.AddChild(picks);
+
+            _bannerNow[b] = Ui.Text("", 13);
+            _bannerNow[b].AddThemeColorOverride("font_color", Look.Gold);
             box.AddChild(_bannerNow[b]);
-
-            var orders = new HBoxContainer();
-            for (int i = 0; i < Orders.Length; i++)
-            {
-                Order order = Orders[i];
-                _orderButtons[b, i] = Toggle(Words.Of(order), 104);
-                _orderButtons[b, i].Pressed += () => OrderChosen?.Invoke(banner, order, Shown(banner).Direction);
-                orders.AddChild(_orderButtons[b, i]);
-            }
-            box.AddChild(orders);
-
-            var directions = new HBoxContainer();
-            for (int i = 0; i < Directions.Length; i++)
-            {
-                Direction direction = Directions[i];
-                _directionButtons[b, i] = Toggle(Words.Of(direction), 76);
-                _directionButtons[b, i].Pressed += () => OrderChosen?.Invoke(banner, Shown(banner).Order, direction);
-                directions.AddChild(_directionButtons[b, i]);
-            }
-            box.AddChild(directions);
-
-            var formations = new HBoxContainer();
-            for (int i = 0; i < Formations.Length; i++)
-            {
-                Formation formation = Formations[i];
-                _formationButtons[b, i] = Toggle(Words.Of(formation), 76);
-                _formationButtons[b, i].Pressed += () => FormationChosen?.Invoke(banner, formation);
-                formations.AddChild(_formationButtons[b, i]);
-            }
-            box.AddChild(formations);
         }
 
         Visible = false;
@@ -172,11 +162,6 @@ public partial class Hud : CanvasLayer
         return (state.HasPending ? state.PendingOrder : state.Order,
                 state.HasPending ? state.PendingDirection : state.Direction,
                 state.HasPendingFormation ? state.PendingFormation : state.Formation);
-    }
-
-    public void SetSpeed(float speed)
-    {
-        for (int i = 0; i < Speeds.Length; i++) _speedButtons[i].SetPressedNoSignal(Speeds[i] == speed);
     }
 
     /// <summary>Shows a short message, such as an order a mission forbids or a player leaving.</summary>
@@ -193,7 +178,7 @@ public partial class Hud : CanvasLayer
         if (_flashLeft <= 0) _flash.Text = "";
     }
 
-    /// <summary>Brings every label and button up to date with the match. Call once a frame during a battle.</summary>
+    /// <summary>Brings every label and control up to date with the match. Call once a frame during a battle.</summary>
     public void Refresh(GameLink link)
     {
         Match match = link.Session!.Match;
@@ -204,21 +189,24 @@ public partial class Hud : CanvasLayer
         int seat = match.SeatOf(_player);
         bool fighting = seat >= 0;
 
-        _speedRow.Modulate = link.IsHost && !link.HasRemotePlayers ? Colors.White : Colors.Transparent;
-        _status.Text = $"Round {match.Round}     Your base {Math.Max(0, match.Player(_player).BaseHealth)}"
-            + (fighting ? $"     {battle.AliveCount(seat)} soldiers" : "");
+        _status.Text = $"Round {match.Round}  ·  Your base {Math.Max(0, match.Player(_player).BaseHealth)}"
+            + (fighting ? $"  ·  {battle.AliveCount(seat)} soldiers" : "");
 
         int seconds = battle.Tick / Battle.TicksPerSecond;
         string ring = battle.Tick < Battle.RingStartTick ? $"crows close in at 0:{Battle.RingStartTick / Battle.TicksPerSecond:00}"
             : battle.Tick < Battle.RingClosedTick ? "the crows are closing"
             : "the field is closed: everyone bleeds";
-        _clock.Text = $"{seconds / 60}:{seconds % 60:00}   {ring}   |   orders land in {battle.TicksToNextBeat / (float)Battle.TicksPerSecond:0.0} s";
+        _clock.Text = $"{seconds / 60}:{seconds % 60:00}";
+        _ring.Text = $"orders land in {battle.TicksToNextBeat / (float)Battle.TicksPerSecond:0.0} s  ·  {ring}";
         _beat.Value = Battle.BeatTicks - battle.TicksToNextBeat;
 
-        Standings(link, match, battle);
+        _standingsPanel.Visible = Input.IsKeyPressed(Key.Tab);
+        if (_standingsPanel.Visible) Standings(link, match, battle);
 
         var lines = match.Player(_player).Missions.Select(m =>
-            m.Def.Shape == "campaign" ? $"{m.Def.Name} ({m.Progress}/{m.Def.Target}): {m.Def.Objective}" : $"{m.Def.Name}: {m.Def.Objective}").ToList();
+            m.Def.Shape == "campaign" ? $"{m.Def.Name} ({m.Progress}/{m.Def.Target}): {m.Def.Objective}"
+            : m.Def.Parts is not null ? $"{m.Def.Name}: " + string.Join("; ", m.Def.Parts)
+            : $"{m.Def.Name}: {m.Def.Objective}").ToList();
         foreach (var (other, shape) in match.SpiedMissions(_player))
             lines.Add($"Spies: {link.Players[other].Name} took {Words.ShapeName(shape)}");
         _missions.Text = string.Join("\n", lines);
@@ -237,26 +225,17 @@ public partial class Hud : CanvasLayer
             BannerState state = battle.Banner(seat, b);
             var shown = Shown(b);
             int squads = battle.SquadsAlive(seat, b);
-            _bannerTitle[b].Text = $"{BattleView.BannerNames[b]}   {squads} squad{(squads == 1 ? "" : "s")}, {soldiers[b]} soldiers";
-            bool waiting = state.HasPending || state.HasPendingFormation;
-            _bannerNow[b].Text = $"Now: {Words.Of(state.Order)} {Words.Of(state.Direction).ToLower()}, {Words.Of(state.Formation).ToLower()}"
-                + (waiting ? "   (new orders on the beat)" : "");
+            _bannerCount[b].Text = $"{squads} squad{(squads == 1 ? "" : "s")}  ·  {soldiers[b]} soldiers";
+            _bannerNow[b].Text = state.HasPending || state.HasPendingFormation ? "New orders land on the beat" : "";
 
+            Set(_orderPick[b], Array.IndexOf(Orders, shown.Order));
+            Set(_directionPick[b], Array.IndexOf(Directions, shown.Direction));
+            Set(_formationPick[b], Array.IndexOf(Formations, shown.Formation));
             for (int i = 0; i < Orders.Length; i++)
-            {
-                _orderButtons[b, i].SetPressedNoSignal(Orders[i] == shown.Order);
-                _orderButtons[b, i].Disabled = !Directions.Any(d => match.OrderAllowed(_player, Orders[i], d));
-            }
+                _orderPick[b].SetItemDisabled(i, !Directions.Any(d => match.OrderAllowed(_player, Orders[i], d)));
             for (int i = 0; i < Directions.Length; i++)
-            {
-                _directionButtons[b, i].SetPressedNoSignal(Directions[i] == shown.Direction);
-                _directionButtons[b, i].Disabled = !Orders.Any(o => match.OrderAllowed(_player, o, Directions[i]));
-            }
-            for (int i = 0; i < Formations.Length; i++)
-            {
-                _formationButtons[b, i].SetPressedNoSignal(Formations[i] == shown.Formation);
-                _formationButtons[b, i].Disabled = formationLocked;
-            }
+                _directionPick[b].SetItemDisabled(i, !Orders.Any(o => match.OrderAllowed(_player, o, Directions[i])));
+            _formationPick[b].Disabled = formationLocked;
         }
     }
 
@@ -283,13 +262,18 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    private static Button Toggle(string text, int width) => new()
+    /// <summary>Moves a list to the match's value, unless the player has it open.</summary>
+    private static void Set(OptionButton pick, int index)
     {
-        Text = text,
-        ToggleMode = true,
-        FocusMode = Control.FocusModeEnum.None,
-        CustomMinimumSize = new Vector2(width, 34),
-    };
+        if (index >= 0 && pick.Selected != index && !pick.GetPopup().Visible) pick.Select(index);
+    }
+
+    private static OptionButton Pick(System.Collections.Generic.IEnumerable<string> items, int width)
+    {
+        var pick = new OptionButton { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(width, 32) };
+        foreach (string item in items) pick.AddItem(item);
+        return pick;
+    }
 }
 
 /// <summary>Small helpers for building screens in code.</summary>
@@ -299,6 +283,7 @@ public static class Ui
     {
         var label = new Label { Text = text };
         label.AddThemeFontSizeOverride("font_size", size);
+        if (size >= 20) label.AddThemeFontOverride("font", Look.Heading);
         return label;
     }
 
@@ -322,8 +307,28 @@ public static class Ui
     public static Label Faint(string text, int size, float width)
     {
         Label label = Wrapped(text, size, width);
-        label.Modulate = new Color(1, 1, 1, 0.65f);
+        label.AddThemeColorOverride("font_color", Look.Faint);
         return label;
+    }
+
+    /// <summary>An icon and a line of text side by side.</summary>
+    public static HBoxContainer Row(string icon, int iconSize, Color tint, Control text)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        row.AddChild(Look.Picture(icon, iconSize, tint));
+        row.AddChild(text);
+        return row;
+    }
+
+    /// <summary>A card with a coloured strip along the top, holding a column of things.</summary>
+    public static (PanelContainer Card, VBoxContainer Box) Card(Color accent, int padX = 12, int padY = 8)
+    {
+        var card = new PanelContainer();
+        card.AddThemeStyleboxOverride("panel", Look.Card(accent));
+        var box = new VBoxContainer();
+        card.AddChild(Margin(box, padX, padY));
+        return (card, box);
     }
 
     public static MarginContainer Margin(Control child, int horizontal, int vertical)
@@ -341,6 +346,7 @@ public static class Ui
     {
         var button = new Button { Text = text };
         button.AddThemeFontSizeOverride("font_size", size);
+        if (size >= 20) button.AddThemeFontOverride("font", Look.Heading);
         return button;
     }
 
@@ -365,13 +371,7 @@ public static class Ui
     /// <summary>A panel centred on the screen, for the screens between battles.</summary>
     public static void Centre(Control panel)
     {
-        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.11f, 0.12f, 0.13f, 0.97f),
-            BorderColor = new Color(0.35f, 0.37f, 0.40f),
-            BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
-        });
+        panel.AddThemeStyleboxOverride("panel", Look.Screen());
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
         panel.GrowHorizontal = Control.GrowDirection.Both;
         panel.GrowVertical = Control.GrowDirection.Both;

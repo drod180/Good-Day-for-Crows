@@ -346,7 +346,7 @@ public sealed partial class Battle
                 default:
                     if (inRange) Strike(i, target, bannerIndex);
                     if (ability == Ability.Skirmish && near >= 0 && nearSquared < SkirmishKeep * SkirmishKeep)
-                        MoveAway(ref unit, _units[near].Position, speed);
+                        MoveAway(ref unit, _units[near].Position, speed * SkirmishPace);
                     else if (inRange || (near >= 0 && ability == Ability.MinimumRange)) { }
                     else if (target >= 0) MoveToward(ref unit, _units[target].Position, speed);
                     else if (_squadHasFrame[unit.Squad]) MarchToSlot(ref unit, SlotPosition(i, banner.Formation), speed);
@@ -479,7 +479,7 @@ public sealed partial class Battle
             if (!unit.Alive || unit.Owner != owner || unit.Banner != banner) continue;
             Ability ability = _abilityByType[unit.TypeIndex];
             if (ability == Ability.WarDrums && _banners[bannerIndex].Order == Order.Advance)
-                _drumsUntil[bannerIndex] = Tick + BeatTicks;
+                _drumsUntil[bannerIndex] = Tick + 2 * BeatTicks;
             if (lance && ability == Ability.Charge) unit.Run = ChargeRunTicks;
         }
     }

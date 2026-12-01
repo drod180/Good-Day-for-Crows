@@ -39,11 +39,11 @@ public struct Corpse
 // charges, corpses, the three faction rules, doctrines, relics and heroes.
 //
 // Faction rules (design doc, "Roster and factions"):
-//   Discipline  a banner gains a level each command beat it keeps its formation: +5% damage and
+//   Discipline  a banner gains a level each command beat it keeps its formation: +4% damage and
 //               armour per level, to 5 levels sworn or 2 split. Lost on a formation change or
 //               once half the banner's squads are gone.
 //   Harvest     each command beat, up to 6 corpses (3 split) near your soldiers rise as bone thralls.
-//   Bloodlust   each squad a banner destroys gives it a stack: +3% damage and speed, to 10 stacks
+//   Bloodlust   each squad a banner destroys gives it a stack: +10% damage and +3% speed, to 10 stacks
 //               sworn or 4 split. A banner under Hold loses 2 stacks a beat.
 public sealed partial class Battle
 {
@@ -51,11 +51,17 @@ public sealed partial class Battle
     public const int SlowTicks = 2 * TicksPerSecond;
     public const int ForcedMarchTicks = 15 * TicksPerSecond;
     public const int ArmouredPercent = 25;
+    /// <summary>Damage and armour a banner gains per level of Discipline.</summary>
+    public const int DisciplinePercent = 4;
+    /// <summary>Damage a banner gains per stack of Bloodlust.</summary>
+    public const int BloodlustPercent = 10;
     public const int MaxArmourPercent = 75;
 
     private static readonly Fix SlowFactor = Fix.FromRatio(6, 10);
     private static readonly Fix ColdFactor = Fix.FromRatio(3, 4);
     private static readonly Fix SkirmishKeep = Fix.FromInt(4);
+    /// <summary>Skirmishers give ground slower than they run, so a determined charge catches them.</summary>
+    private static readonly Fix SkirmishPace = Fix.FromRatio(1, 2);
     private static readonly Fix HarvestReach = Fix.FromInt(6);
     private static readonly Fix GorgeReach = Fix.FromInt(5);
     private static readonly Fix CleaveReach = Fix.FromRatio(3, 2);
@@ -182,7 +188,7 @@ public sealed partial class Battle
             _armourByType[t] = Has("plate_harness") ? 50 : Array.IndexOf(def.Tags, "armoured") >= 0 ? ArmouredPercent : 0;
             _missileTakenByType[t] = Has("pavises") || Has("thick_hide") ? 50 : 100;
             _intervalByType[t] = ability == Ability.MinimumRange ? 4 * AttackIntervalTicks
-                : def.Area ? AttackIntervalTicks * 3 / 2 : AttackIntervalTicks;
+                : def.Area || !melee ? AttackIntervalTicks * 3 / 2 : AttackIntervalTicks;
             if (Has("counterweight")) _intervalByType[t] = _intervalByType[t] * 2 / 3;
             _fightBonusByType[t] = Has("backstabbers") ? 200 : ability == Ability.PackHunters ? 150 : 100;
             _corpsesByType[t] = Has("grave_blades") ? 2 : 1;
@@ -361,9 +367,9 @@ public sealed partial class Battle
             if (stacks > 0)
             {
                 speed = speed * (100 + 3 * stacks) / 100;
-                dealt = dealt * (100 + 3 * stacks) / 100;
+                dealt = dealt * (100 + BloodlustPercent * stacks) / 100;
             }
-            dealt = dealt * (100 + 5 * _discipline[b]) / 100;
+            dealt = dealt * (100 + DisciplinePercent * _discipline[b]) / 100;
             if (_hornUntil[b] > Tick) dealt *= 2;
             if (_drumsUntil[b] > Tick) speed = speed * 130 / 100;
             if (_forcedMarch[owner] && Tick < ForcedMarchTicks) speed = speed * 125 / 100;
@@ -403,7 +409,7 @@ public sealed partial class Battle
         if (banner.Order == Order.FallBack && ability != Ability.Unhurried) power /= 2;
         power = power * DamageDealtPercent(banner.Formation, melee) / 100;
         power = power * _bannerDealt[bannerIndex] / 1000;
-        if (_shockByType[type] && _chivalry[unit.Owner]) power = power * (100 + 5 * _discipline[bannerIndex]) / 100;
+        if (_shockByType[type] && _chivalry[unit.Owner]) power = power * (100 + DisciplinePercent * _discipline[bannerIndex]) / 100;
         if (ability == Ability.SteadyAim && banner.Order == Order.Hold) power = power * 150 / 100;
         if (_fightBonusByType[type] > 100 && InAnotherFight(victimSquad, unit.Squad))
             power = power * _fightBonusByType[type] / 100;
@@ -471,7 +477,7 @@ public sealed partial class Battle
         {
             int level = _discipline[bannerIndex];
             if (_shockByType[type] && _chivalry[unit.Owner]) level *= 2;
-            int armour = Math.Min(_armourByType[type] + 5 * level, MaxArmourPercent);
+            int armour = Math.Min(_armourByType[type] + DisciplinePercent * level, MaxArmourPercent);
             power = power * (100 - armour) / 100;
         }
 

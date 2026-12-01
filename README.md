@@ -33,18 +33,20 @@ Everyone needs the same copy of the game: a guest whose data files differ is tur
 To play across the internet the host has to be reachable on that port, by forwarding it on
 their router or by everyone joining one virtual LAN.
 
-Each round: take a mission, give each squad a banner, give each banner a place and its
-opening orders, then press **Ready**. The battle starts when everyone is ready or the clock
-runs out. During the battle the panels at the bottom left change a banner's order,
-direction and formation; changes land on the next command beat. Afterwards the missions
-are scored and the seals you earned buy draft picks.
+Each round is planned in three steps: take a mission, give each squad a banner, then give
+each banner a place and its opening orders and press **Ready**. The battle starts when
+everyone is ready or the clock runs out. During the battle the three cards along the bottom
+change a banner's order, direction and formation; changes land on the next command beat.
+Afterwards you see what the battle cost and what your missions paid, then spend the seals
+you earned in the draft.
 
 | Key | Does |
 | --- | --- |
 | Space | Pause (only when playing alone) |
 | W A S D or arrows | Move the camera |
 | Mouse wheel | Zoom |
-| Esc | Leave the match, or go back |
+| Tab (held) | Everyone's standing during a battle |
+| Esc | The corner menu: speed, controls, leaving the match |
 
 ## Checking it without hands
 
@@ -63,9 +65,10 @@ are scored and the seals you earned buy draft picks.
 | `sim/` | The simulation: a plain C# library with no engine code. `Battle` is one fight, `Match` is the rounds around it, `MatchSession` drives a match from a list of commands, `SimpleBot` is the opponent |
 | `net/` | Hosting and joining: a plain C# library over TCP sockets, no engine code |
 | `sim.tests/` | Tests for the simulation, the data files and the network code |
-| `tools/botrunner/` | Headless runner: times a full battle, plays bot matches to CSV, checks seat fairness |
-| `game/` | The Godot 4 project (C#). Draws the simulation and holds the screens; no rules live here |
+| `tools/botrunner/` | Headless runner: times a full battle, plays bot matches to CSV, checks seat fairness, reports balance |
+| `game/` | The Godot 4 project (C#). Draws the simulation and holds the screens; no rules live here. `Look.cs` is the theme, `Models.cs` the figures, `art/` the icons |
 | `docs/NOTES.md` | Running list of things to address: balance, open rules, what is not built |
+| `docs/ASSETS.md` | Shortlist of free art and sound packs, none of them downloaded yet |
 
 ## The bot runner
 
@@ -73,11 +76,26 @@ are scored and the seals you earned buy draft picks.
 dotnet run -c Release --project tools/botrunner
 dotnet run -c Release --project tools/botrunner -- match 4 20 1
 dotnet run -c Release --project tools/botrunner -- mirror 200
+dotnet run -c Release --project tools/botrunner -- stats 4 100 1
+dotnet run -c Release --project tools/botrunner -- duels 10
 ```
 
 The first times a full eight-player battle. `match` takes players, number of matches and
 first seed, and writes one CSV line per match. `mirror` fights identical armies against
 each other to show whether any seat has an edge.
+
+`stats` and `duels` are for balancing. `stats` plays whole matches and reports how long
+they run, how many seals each round pays, how often each mission pays, and which units and
+allegiances end up in winning armies. `duels` fights every unit against every other at
+equal supply. Change a number in `data/`, run both, compare. Use a few different first
+seeds before believing a difference of less than ten points.
+
+## Sound and art
+
+The game ships with no asset files. Models and icons are drawn in code, and every sound
+effect is worked out from sine waves and noise when the game starts (`game/Sound.cs`).
+Sound can be switched off from the corner menu. `docs/ASSETS.md` lists the free (CC0)
+model and sound packs worth bringing in, and how.
 
 ## How multiplayer stays in step
 

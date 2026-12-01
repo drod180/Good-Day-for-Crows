@@ -124,7 +124,7 @@ public class MatchTests
         for (int p = 0; p < 2; p++)
         {
             PlayerState player = match.Player(p);
-            Assert.Equal(100, player.BaseHealth);
+            Assert.Equal(120, player.BaseHealth);
             Assert.Equal(3, player.Roster.Count);
             Assert.All(player.Roster, squad => Assert.True(Game.Units[squad.Unit].Common));
             Assert.Equal(new[] { 0, 1, 2 }, player.Roster.Select(s => s.Banner));
@@ -223,11 +223,11 @@ public class MatchTests
         Assert.False(match.LastResult(loser)!.WonBattle);
 
         Assert.Equal(0, match.LastResult(winner)!.BaseDamage);
-        Assert.Equal(100, match.Player(winner).BaseHealth);
+        Assert.Equal(120, match.Player(winner).BaseHealth);
         int damage = match.LastResult(loser)!.BaseDamage;
         Assert.True(damage >= 5 + 2, "flat damage plus the round");
         Assert.True(damage <= 5 + 2 + 6, "plus at most the winner's whole army");
-        Assert.Equal(100 - damage, match.Player(loser).BaseHealth);
+        Assert.Equal(120 - damage, match.Player(loser).BaseHealth);
 
         // Four seals: pick 1 of 3 with a reroll. No seals: pick 1 of 2, commons only.
         Assert.Equal(4, match.LastResult(winner)!.Seals);
@@ -327,7 +327,7 @@ public class MatchTests
         player.UpgradeList.Add("drilled_levy");
         player.UpgradeList.Add("thrall_tide");
         Assert.Equal(15, match.EffectiveUnit(player, levy).Health);
-        Assert.Equal(32, match.EffectiveUnit(player, thralls).SquadSize);
+        Assert.Equal(36, match.EffectiveUnit(player, thralls).SquadSize);
         Assert.Equal(levy, match.EffectiveUnit(match.Player(1), levy));
 
         player.DoctrineList.Add("free_company");
@@ -342,8 +342,8 @@ public class MatchTests
         // The upgraded squads take the field as upgraded.
         match.StartBattle();
         Battle battle = match.Battle!;
-        Assert.Equal(20 + 32 + 30, battle.AliveCount(0));
-        Assert.Equal(20 + 24 + 30, battle.AliveCount(1));
+        Assert.Equal(20 + 36 + 30, battle.AliveCount(0));
+        Assert.Equal(20 + 28 + 30, battle.AliveCount(1));
     }
 
     [Fact]

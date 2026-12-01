@@ -6,29 +6,64 @@ the list to work through next. Newest findings go at the end of each section.
 
 ## Balance
 
-Nothing has been balanced. The numbers below are first guesses that produce battles which
-end and matches which finish, checked only by bots playing each other.
+A first pass has been made with numbers from bot matches (`botrunner stats` and
+`botrunner duels`, 100 to 200 four-player matches a run). What it found and changed:
 
-- **Matches run short.** Bot matches last about 7 rounds for 2, 4 and 8 players alike; the
-  design wants 8 to 12. Base damage is 5 + 2 per round + the winner's surviving supply, +2
-  for each army that fell after yours. Lowering the flat 5 or the per-round 2 in `MatchRules`
-  is the first thing to try.
-- **The leader stays ahead in 1v1.** Armies return at full strength each round and the
-  winner's surviving supply is added to the damage, so a stronger army hits harder and loses
-  nothing. Candidates: cap the survivor term, or pay the battle's loser an extra seal.
-- **Every ability, upgrade, doctrine, relic and hero number is a guess.** They are listed
-  under "Rules read one way". None has been compared against another in play. The bot does
-  not know what any of them does, so bot matches say nothing about which are too strong.
+- **Missiles decided everything.** Every archer hit every shot from 16 units away, so a
+  line of infantry was dead before it arrived. Missile troops now loose every 1.5 s instead
+  of every second, longbows and skeleton archers do 1 less damage, and skirmishers back away
+  at half speed so cavalry can catch them. In equal-supply duels each unit now beats some
+  and loses to others; before, the four ranged units beat nearly everything.
+- **Cavalry and the troll were not worth their supply.** Knights 6 to 8 a squad, wraith
+  riders 5 to 8 with more health and damage, wolf riders 8 to 12 and harder hitting. The
+  troll now hits an area. The trebuchet (30 to 14 damage) and the colossus (300 to 220
+  health, 25 to 18 damage) came down. Orcs, thralls and the shaman went up a little.
+- **Matches ran short.** Base health is 120 (was 100), and a winner's surviving supply adds
+  at most 6 to the damage. Bot matches now last 8.7 rounds on average, 7 to 11, against 7.4
+  before. The design wants 8 to 12.
+- **A battered base rallies.** Every 20 base health lost gives +1 supply cap, to +4
+  (`MatchRules.BaseLossPerRallySupply`). It made no measurable difference to who wins: the
+  player with the healthiest base still wins about 40% of four-way battles where even odds
+  are 25%, and 65% of duels. That is mostly the better army winning again rather than a
+  lead feeding itself, since armies return at full strength and seals do not depend on
+  winning. Extra cap also only helps a player who has squads left to field.
+- **Three 4-seal missions were close to free.** Not One Step Back now needs half the field
+  outlasted, All In needs you to outlive the target, Shield Ring needs 25% of your supply
+  in kills. They pay 45 to 70% of the time, down from 70 to 80%.
+- **Six missions almost never paid.** Hold the Line, Stand Fast and Vanguard's Glory have
+  lower tiers; Perfect Formation is judged when the crows start to close, not at the end;
+  Die Well needs 60% kills; Untouched Reserve 35%; Veteran Company 4 battles. Every mission
+  the bots take now pays at least a fifth of the time.
+- **Zero seals was the usual result early.** Half of all round 1 to 3 results were blank;
+  now a third are, and one in seven later on. Most of that is the bot choosing missions it
+  can do, so a new player will still see blanks.
+- **Crown's Discipline outweighed Horde's Bloodlust.** Discipline is +4% a level (was 5),
+  Bloodlust +10% damage a stack (was 3). Sworn-Crown bots still win more matches than
+  sworn-Horde ones (about 35% against 15%), but that figure is mostly which bots get there:
+  the Crown oath is finished by bots that hold, and the hold missions pay best. It needs a
+  test that fixes the missions and varies only the allegiance.
+- **A battle with no survivors hung the match.** If the last two armies fell on the same
+  tick while someone held Last Man Standing, scoring threw, the session swallowed it and the
+  battle ran for ever. Fixed, with a test.
+
+Still open:
+
+- **The leader stays ahead.** See above. If it should be closed further the lever is the
+  draft, not the base: pay the battle's loser a seal, or offer them one more card.
+- **Rare units look strongest in matches** (colossus, trebuchet and troll armies win 40 to
+  50%). Some of that is real and some is that players who earn more seals are offered more
+  rares. The duel table is the fairer measure and has them at 59 to 71%.
+- **A stalemate can run to the 300 s cap.** Seen once in 800 battles. Likely two units that
+  cannot reach each other inside the closed ring.
+- **Every upgrade, doctrine, relic and hero number is still a guess.** The bot now knows
+  which ones fit its army but not what they are worth.
 - **Small damage numbers make percentages coarse.** A unit with 2 damage cannot lose 25%:
   2 x 0.75 rounds back to 2. Chaff ignores armour, the shield wall and loose-order penalties
   where the arithmetic rounds away. Either multiply all health and damage in `units.json`
   by 10, or carry fractional damage.
-- **Missions have not been tuned against real battles.** Every tier in `missions.json` is
-  the paper-playtest guess, set for 1v1. In an 8-player battle "destroy N squads" style
-  tiers are far easier and "be the last standing" far harder. Tiers probably need to scale
-  with the number of armies. The bot runner does not yet report how often each mission pays.
-- **Zero seals is common in early rounds.** A draft with no seals still gives one common
-  pick, but mission tiers look steep for 12 to 14 supply armies.
+- **Mission tiers do not scale with the table.** They were tuned on four-player matches.
+  In an 8-player battle "destroy N squads" tiers are easier and "be the last standing"
+  harder. `botrunner stats 8` shows how each one pays at that size.
 - **Round 1 is one clash in the centre.** Everyone starts with the same three chaff squads
   and the default orders send everything straight ahead. Orders start to matter once the
   armies differ, from round 2 or 3. A more varied starting army, or a draft before the
@@ -85,12 +120,12 @@ Fighting:
 Faction rules (allegiance at 3 points; "sworn" is one allegiance, "split" is two):
 
 - **Discipline** (Crown): each beat a banner keeps its formation it gains a level, to 5
-  sworn or 2 split. Each level is +5% damage and +5% armour. Lost on a formation change, or
+  sworn or 2 split. Each level is +4% damage and +4% armour. Lost on a formation change, or
   once half the banner's squads are gone.
 - **Harvest** (Grave): each beat up to 6 corpses (3 split) within 6 field units of your
   soldiers rise as bone thralls.
 - **Bloodlust** (Horde): a banner gains a stack per enemy squad it destroys, to 10 sworn or
-  4 split; each is +3% speed and damage. A banner under Hold loses 2 a beat.
+  4 split; each is +3% speed and +10% damage. A banner under Hold loses 2 a beat.
 
 The match:
 
@@ -153,10 +188,17 @@ The match:
   player should be able to see which enemy banner is which.
 - **Mission progress is not shown during the battle,** only the mission's text. A live
   count ("vanguard kills: 3 of 6 supply") would tell the player whether to push on.
-- **Soldiers are still simple shapes.** Foot are capsules, horse are boxes, archers cones,
-  casters pyramids, monsters large spheres, heroes tall pale blocks; the hurt darken; arrows,
-  blasts, raisings and charges are drawn as lines. It reads better than before but a real
-  look is all still to do.
+- **The art is a first pass, all of it made in code.** Figures (`game/Models.cs`) are built
+  from a few solids each: spearman, archer, rider, monster, trebuchet, caster, hero, keep,
+  crow, dead tree. Every unit of one kind shares one figure, so levy, thralls and goblins
+  look alike apart from colour and size, as do troll and colossus. Nothing is animated:
+  figures slide, the dead tip over at once, and arrows, blasts, raisings and charges are
+  still plain lines. Icons (`game/art/*.svg`) are hand-written shapes. Headings use whichever
+  book serif the machine has (Palatino, Georgia, ...), so the look varies a little by
+  machine until a font ships with the game.
+- **The icons are not imported assets.** They are read and rasterised when first shown,
+  which works when run from the project folder. An exported build would need them imported
+  or packed.
 - **Eight armies fit on screen but are small.** The camera can pan and zoom; there is no
   minimap and no way to jump to a banner.
 - **A draft pick cannot be undone,** and "Recruits replace" always swaps the first squad of
