@@ -105,6 +105,7 @@ public sealed partial class Battle
     private readonly FixVec2[] _armyCentre;
     private readonly FixVec2[] _bannerCentre;
     private readonly int[] _bannerAlive;
+    private readonly Fix[] _bannerPace;
 
     private Unit[] _units = new Unit[256];
     private int[] _pendingDamage = new int[256];
@@ -148,6 +149,7 @@ public sealed partial class Battle
         _armyCentre = new FixVec2[playerCount];
         _bannerCentre = new FixVec2[_banners.Length];
         _bannerAlive = new int[_banners.Length];
+        _bannerPace = new Fix[_banners.Length];
         InitStats();
         InitAbilities(setups);
     }
@@ -280,6 +282,16 @@ public sealed partial class Battle
         ComputeBannerMods();
         if (_anyUpkeep && Tick % TicksPerSecond == 0) Upkeep();
 
+        // A banner marches at the pace of its slowest squad, so it arrives as one body.
+        // Once the enemy is near, every soldier closes at his own speed.
+        Array.Fill(_bannerPace, Fix.FromInt(1));
+        for (int i = 0; i < UnitCount; i++)
+        {
+            if (!_units[i].Alive) continue;
+            int b = _units[i].Owner * BannersPerPlayer + _units[i].Banner;
+            if (_speedByType[_units[i].TypeIndex] < _bannerPace[b]) _bannerPace[b] = _speedByType[_units[i].TypeIndex];
+        }
+
         Array.Clear(_pendingDamage, 0, UnitCount);
         ApplyKeg();
         Fix ringRadius = RingRadiusAt(Tick);
@@ -349,9 +361,13 @@ public sealed partial class Battle
                         MoveAway(ref unit, _units[near].Position, speed * SkirmishPace);
                     else if (inRange || (near >= 0 && ability == Ability.MinimumRange)) { }
                     else if (target >= 0) MoveToward(ref unit, _units[target].Position, speed);
-                    else if (_squadHasFrame[unit.Squad]) MarchToSlot(ref unit, SlotPosition(i, banner.Formation), speed);
-                    else if (TryGetGoal(unit.Owner, unit.Banner, banner, out FixVec2 goal))
-                        MoveToward(ref unit, goal, speed);
+                    else
+                    {
+                        Fix pace = _bannerPace[bannerIndex] * _bannerSpeed[bannerIndex];
+                        Fix march = speed < pace ? speed : pace;
+                        if (_squadHasFrame[unit.Squad]) MarchToSlot(ref unit, SlotPosition(i, banner.Formation), march);
+                        else if (TryGetGoal(unit.Owner, unit.Banner, banner, out FixVec2 goal)) MoveToward(ref unit, goal, march);
+                    }
                     break;
             }
 
@@ -691,6 +707,8 @@ public sealed partial class Battle
             }
             if (damage == 0) continue;
 
+            // The crows count as a blow: nothing rests or mends while they are at it.
+            if (!struck) unit.LastHit = Tick;
             unit.Health -= damage;
             if (unit.Health > 0) continue;
 

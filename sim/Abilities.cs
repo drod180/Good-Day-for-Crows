@@ -39,7 +39,7 @@ public struct Corpse
 // charges, corpses, the three faction rules, doctrines, relics and heroes.
 //
 // Faction rules (design doc, "Roster and factions"):
-//   Discipline  a banner gains a level each command beat it keeps its formation: +4% damage and
+//   Discipline  a banner gains a level each command beat it keeps its formation: +3% damage and
 //               armour per level, to 5 levels sworn or 2 split. Lost on a formation change or
 //               once half the banner's squads are gone.
 //   Harvest     each command beat, up to 6 corpses (3 split) near your soldiers rise as bone thralls.
@@ -52,7 +52,7 @@ public sealed partial class Battle
     public const int ForcedMarchTicks = 15 * TicksPerSecond;
     public const int ArmouredPercent = 25;
     /// <summary>Damage and armour a banner gains per level of Discipline.</summary>
-    public const int DisciplinePercent = 4;
+    public const int DisciplinePercent = 3;
     /// <summary>Damage a banner gains per stack of Bloodlust.</summary>
     public const int BloodlustPercent = 10;
     public const int MaxArmourPercent = 75;
@@ -410,7 +410,7 @@ public sealed partial class Battle
         power = power * DamageDealtPercent(banner.Formation, melee) / 100;
         power = power * _bannerDealt[bannerIndex] / 1000;
         if (_shockByType[type] && _chivalry[unit.Owner]) power = power * (100 + DisciplinePercent * _discipline[bannerIndex]) / 100;
-        if (ability == Ability.SteadyAim && banner.Order == Order.Hold) power = power * 150 / 100;
+        if (ability == Ability.SteadyAim && banner.Order == Order.Hold) power = power * 130 / 100;
         if (_fightBonusByType[type] > 100 && InAnotherFight(victimSquad, unit.Squad))
             power = power * _fightBonusByType[type] / 100;
 
@@ -871,13 +871,13 @@ public sealed partial class Battle
 
             Ability ability = _abilityByType[unit.TypeIndex];
             if (ability == Ability.Regenerate && Tick - unit.LastHit >= 3 * TicksPerSecond)
-                unit.Health = Math.Min(max, unit.Health + max / 10);
+                unit.Health = Math.Min(max, unit.Health + max / 20);
             else if (ability == Ability.Gorge)
             {
                 int corpse = NearestCorpse(unit.Position, GorgeReach, unit.Owner);
                 if (corpse < 0) continue;
                 UseCorpse(corpse, consume: true);
-                unit.Health = Math.Min(max, unit.Health + max / 10);
+                unit.Health = Math.Min(max, unit.Health + max / 20);
                 Events.Add(new BattleEvent(BattleEventKind.Heal, unit.Owner, unit.Position, unit.Position));
             }
         }

@@ -37,7 +37,7 @@ A first pass has been made with numbers from bot matches (`botrunner stats` and
 - **Zero seals was the usual result early.** Half of all round 1 to 3 results were blank;
   now a third are, and one in seven later on. Most of that is the bot choosing missions it
   can do, so a new player will still see blanks.
-- **Crown's Discipline outweighed Horde's Bloodlust.** Discipline is +4% a level (was 5),
+- **Crown's Discipline outweighed Horde's Bloodlust.** Discipline is +3% a level (was 5),
   Bloodlust +10% damage a stack (was 3). Sworn-Crown bots still win more matches than
   sworn-Horde ones (about 35% against 15%), but that figure is mostly which bots get there:
   the Crown oath is finished by bots that hold, and the hold missions pay best. It needs a
@@ -53,8 +53,10 @@ Still open:
 - **Rare units look strongest in matches** (colossus, trebuchet and troll armies win 40 to
   50%). Some of that is real and some is that players who earn more seals are offered more
   rares. The duel table is the fairer measure and has them at 59 to 71%.
-- **A stalemate can run to the 300 s cap.** Seen once in 800 battles. Likely two units that
-  cannot reach each other inside the closed ring.
+- **Trolls could outlast the crows.** A troll mended a tenth of its health every second it
+  went unhit, and the crows did not count as a hit, so three trolls left in a closed ring ran
+  the battle to the 300 s limit. The crows now interrupt mending, and trolls and the colossus
+  mend a twentieth at a time. No battle in the last 1,400 has passed 150 s.
 - **Every upgrade, doctrine, relic and hero number is still a guess.** The bot now knows
   which ones fit its army but not what they are worth.
 - **Small damage numbers make percentages coarse.** A unit with 2 damage cannot lose 25%:
@@ -120,7 +122,7 @@ Fighting:
 Faction rules (allegiance at 3 points; "sworn" is one allegiance, "split" is two):
 
 - **Discipline** (Crown): each beat a banner keeps its formation it gains a level, to 5
-  sworn or 2 split. Each level is +4% damage and +4% armour. Lost on a formation change, or
+  sworn or 2 split. Each level is +3% damage and +3% armour. Lost on a formation change, or
   once half the banner's squads are gone.
 - **Harvest** (Grave): each beat up to 6 corpses (3 split) within 6 field units of your
   soldiers rise as bone thralls.

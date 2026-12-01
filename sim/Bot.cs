@@ -111,6 +111,14 @@ public sealed class SimpleBot
     }
 
     /// <summary>
+    /// How much of a mission's worth counts this round, in percent. A campaign keeps its slot
+    /// until it is finished and pays a seal a round at best, so with a single slot it shuts
+    /// out everything better for rounds on end.
+    /// </summary>
+    private static int Patience(MissionDef mission, Match match) =>
+        mission.Shape != "campaign" ? 100 : match.MissionSlots <= 1 ? 35 : match.MissionSlots == 2 ? 80 : 100;
+
+    /// <summary>
     /// Chooses missions and sets the deployment. Call once per round, while planning.
     /// <paramref name="send"/> must apply each command before it returns.
     /// </summary>
@@ -120,7 +128,7 @@ public sealed class SimpleBot
         Army army = Muster(match, player, plan);
 
         var ranked = match.MissionOffers(player)
-            .Select((mission, index) => (mission, index, score: Worth(mission, match, player, army) + _rng.NextInt(40)))
+            .Select((mission, index) => (mission, index, score: Worth(mission, match, player, army) * Patience(mission, match) / 100 + _rng.NextInt(40)))
             .OrderByDescending(x => x.score)
             .ThenBy(x => x.index)
             .ToList();
@@ -143,9 +151,7 @@ public sealed class SimpleBot
                 if (choices.Any(c => c.MissionId == "set_piece")) continue;
                 changes = true;
             }
-            Direction direction = mission.Id == "all_in" && match.PlayersStanding > 2
-                ? (Direction)_rng.NextInt(3) // left, ahead or right: one neighbour or the seat across
-                : Direction.Ahead;
+            Direction direction = mission.Id == "all_in" ? WeakestSide(match, player) : Direction.Ahead;
             choices.Add(new MissionChoice(mission.Id, direction));
         }
         send(Command.Missions(player, choices));
@@ -153,6 +159,41 @@ public sealed class SimpleBot
         Shape(match, player, plan, army);
         send(Command.Deploy(player, plan));
         send(Command.Ready(player));
+    }
+
+    /// <summary>
+    /// The direction All In should commit to: toward whichever of the left neighbour, the seat
+    /// across and the right neighbour can field the least. Seats are the players still standing,
+    /// in order, which is how the next battle will seat them.
+    /// </summary>
+    private Direction WeakestSide(Match match, int player)
+    {
+        var seated = Enumerable.Range(0, match.PlayerCount).Where(p => !match.Player(p).IsOut).ToList();
+        int seat = seated.IndexOf(player), seats = seated.Count;
+        if (seat < 0 || seats <= 2) return Direction.Ahead;
+
+        int Strength(int other)
+        {
+            int supply = 0;
+            foreach (RosterSquad squad in match.Player(other).Roster) supply += match.SupplyOf(other, squad.Unit);
+            return Math.Min(supply, match.SupplyCap(other)) * 4 + _rng.NextInt(4);
+        }
+
+        (Direction Side, int Seat)[] sides =
+        {
+            (Direction.Left, (seat - 1 + seats) % seats),
+            (Direction.Ahead, (seat + seats / 2) % seats),
+            (Direction.Right, (seat + 1) % seats),
+        };
+        Direction best = Direction.Ahead;
+        int least = int.MaxValue;
+        foreach (var (side, target) in sides)
+        {
+            if (target == seat || match.Player(seated[target]).Team == match.Player(player).Team) continue;
+            int strength = Strength(seated[target]);
+            if (strength < least) { least = strength; best = side; }
+        }
+        return best;
     }
 
     /// <summary>Fits the opening orders and formations to the army and to the missions taken.</summary>

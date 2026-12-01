@@ -29,7 +29,7 @@ public class StatsTests
 
         battle.AddSquad(0, 0, Game.UnitIndex("goblin_rabble"), battle.Home(0));
         battle.AddSquad(0, 2, Game.UnitIndex("troll"), battle.Home(0));
-        Assert.Equal((2 + 5) * battle.ValueScale, battle.FieldedValue(0));
+        Assert.Equal((2 + 6) * battle.ValueScale, battle.FieldedValue(0));
         Assert.Equal(battle.FieldedValue(0), battle.AliveValue(0));
         Assert.Equal(100, battle.PercentOfSupply(0, battle.AliveValue(0)));
     }

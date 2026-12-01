@@ -224,6 +224,8 @@ static void RunStats(string[] args)
     var missionPaid = new Dictionary<string, int>();
     var unitOwned = new Dictionary<string, int>();
     var unitWon = new Dictionary<string, int>();
+    var cardOwned = new Dictionary<string, int>();
+    var cardWon = new Dictionary<string, int>();
     var swornAll = new int[4];
     var swornWon = new int[4];
     var seatWins = new int[players + 1];
@@ -256,6 +258,21 @@ static void RunStats(string[] args)
                 Send(Command.Ticks(1));
             }
             battleSeconds.Add(battle.Tick / (double)Battle.TicksPerSecond);
+            if (battle.Winner is null)
+            {
+                // A battle that ran to the time limit: say who was left, since it should not happen.
+                var left = new List<string>();
+                for (int seat = 0; seat < battle.PlayerCount; seat++)
+                {
+                    var alive = new Dictionary<string, int>();
+                    foreach (Unit unit in battle.Units)
+                        if (unit.Alive && unit.Owner == seat) alive[battle.Defs[unit.TypeIndex].Id] = alive.GetValueOrDefault(battle.Defs[unit.TypeIndex].Id) + 1;
+                    if (alive.Count == 0) continue;
+                    string orders = string.Join("/", Enumerable.Range(0, 3).Select(b => battle.Banner(seat, b).Order.ToString()[..1]));
+                    left.Add($"seat {seat} [{orders}] " + string.Join(", ", alive.Select(a => $"{a.Value} {a.Key}")));
+                }
+                Console.Error.WriteLine($"stalemate: match seed {seed + (ulong)m}, round {match.Round}: " + string.Join("  |  ", left));
+            }
             for (int p = 0; p < players; p++)
             {
                 if (match.LastResult(p) is not { } result || result.Round != match.Round) continue;
@@ -293,6 +310,11 @@ static void RunStats(string[] args)
             {
                 unitOwned[id] = unitOwned.GetValueOrDefault(id) + 1;
                 if (p == winner) unitWon[id] = unitWon.GetValueOrDefault(id) + 1;
+            }
+            foreach (string id in state.Upgrades.Concat(state.Doctrines).Concat(state.Relics).Concat(state.Hero is null ? Array.Empty<string>() : new[] { state.Hero }))
+            {
+                cardOwned[id] = cardOwned.GetValueOrDefault(id) + 1;
+                if (p == winner) cardWon[id] = cardWon.GetValueOrDefault(id) + 1;
             }
             var held = match.Allegiances(p);
             int sworn = held.Count == 1 ? held[0] : 3;
@@ -336,6 +358,11 @@ static void RunStats(string[] args)
         int owned = unitOwned.GetValueOrDefault(unit.Id);
         Console.WriteLine($"  {unit.Id,-18} {owned,5}   won {(owned == 0 ? 0 : 100 * unitWon.GetValueOrDefault(unit.Id) / owned),3}%");
     }
+
+    Console.WriteLine();
+    Console.WriteLine("Upgrades, doctrines, relics and heroes (players holding one at the end, share that won):");
+    foreach (var (id, owned) in cardOwned.OrderByDescending(c => cardWon.GetValueOrDefault(c.Key) / (double)c.Value).ThenBy(c => c.Key, StringComparer.Ordinal))
+        Console.WriteLine($"  {id,-24} {owned,5}   won {100 * cardWon.GetValueOrDefault(id) / owned,3}%");
 
     Console.WriteLine();
     Console.WriteLine("Allegiance at the end (players, share that won):");

@@ -76,6 +76,19 @@ public class BalanceTests
     }
 
     [Fact]
+    public void The_crows_stop_a_troll_from_mending()
+    {
+        // Two trolls that never meet: the ring alone has to finish the battle, and it once could not.
+        var battle = new Battle(Game.Units, 5);
+        battle.AddSquad(0, Game.UnitIndex("troll"), battle.Home(0));
+        battle.AddSquad(1, Game.UnitIndex("troll"), battle.Home(1));
+        battle.QueueOrder(0, 1, Order.FallBack, Direction.Ahead);
+        battle.QueueOrder(1, 1, Order.FallBack, Direction.Ahead);
+        while (battle.Winner is null && battle.Tick < 250 * Battle.TicksPerSecond) battle.Step();
+        Assert.NotNull(battle.Winner);
+    }
+
+    [Fact]
     public void Bots_take_missions_they_can_score()
     {
         int seals = 0, rounds = 0;

@@ -1,0 +1,113 @@
+<title>Crows Roster and Cards</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column of ledger tables, a muster roll per faction, then the cards a draft can deal. */
+:root{--bg:#f3efe6;--panel:#fbf8f1;--fg:#221d16;--muted:#6b6254;--line:#d8cfbd;--gold:#8a6410;--crown:#2f5f9e;--grave:#6a4a9a;--horde:#3f7a2c;
+--display:"IM Fell English",Georgia,serif;--body:Inter,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15130f;--panel:#1d1a15;--fg:#ece5d6;--muted:#a39a88;--line:#3a3429;--gold:#d9a93a;--crown:#7fa9e6;--grave:#b497e3;--horde:#8fca78;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15130f;--panel:#1d1a15;--fg:#ece5d6;--muted:#a39a88;--line:#3a3429;--gold:#d9a93a;--crown:#7fa9e6;--grave:#b497e3;--horde:#8fca78;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding-block:36px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:34px}
+h1{font-family:var(--display);font-weight:400;font-size:2.5rem;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-weight:400;font-size:1.7rem;margin:0;text-wrap:balance}
+h3{font-family:var(--display);font-weight:400;font-size:1.3rem;margin:0}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted)}
+.tally{display:flex;flex-wrap:wrap;gap:8px 26px;border-block:1px solid var(--line);padding-block:12px;font-variant-numeric:tabular-nums}
+.tally b{font-family:var(--display);font-weight:400;font-size:1.5rem;color:var(--gold);margin-right:6px}
+section{display:flex;flex-direction:column;gap:12px}
+.rule{color:var(--muted);font-size:.93rem}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.92rem}
+th{text-align:left;font-weight:600;font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.name{font-weight:600;white-space:nowrap}
+.sub{display:block;font-weight:400;color:var(--muted);font-size:.82rem}
+.crown h3{color:var(--crown)}.grave h3{color:var(--grave)}.horde h3{color:var(--horde)}
+.tag{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.f-crown{color:var(--crown)}.f-grave{color:var(--grave)}.f-horde{color:var(--horde)}
+</style>
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:10px">
+<h1>A Good Day for Crows: roster and cards</h1>
+<p class="lede">Everything a warband can field or draft in version 0.1, with the numbers as they stand after tonight's balance pass. All of it is in the data files and working in the simulation.</p>
+</header>
+<div class="tally"><span><b>18</b>units</span><span><b>14</b>upgrades</span><span><b>15</b>doctrines</span><span><b>6</b>relics</span><span><b>6</b>heroes</span><span><b>30</b>missions</span></div>
+<section><h2>Units</h2><p class="rule">Six to a faction, one per role. Chaff are the common units everyone starts with two squads of. A squad costs its supply to field and returns at full strength every round.</p></section>
+
+<section class="crown"><h3>The Crown</h3><p class="rule">Discipline: a banner that keeps its formation gains a level each beat, +3% damage and armour a level, to 5.</p><div class="scroll"><table><tr><th>Unit</th><th>Supply</th><th>Squad</th><th>Health</th><th>Damage</th><th>Range</th><th>Speed</th><th>Ability</th></tr>
+<tr><td class="name">Levy spearmen<span class="sub">chaff, common</span></td><td class="n">2</td><td class="n">20</td><td class="n">10</td><td class="n">2</td><td class="n">melee</td><td class="n">medium</td><td>None</td></tr>
+<tr><td class="name">Men-at-arms<span class="sub">line</span></td><td class="n">3</td><td class="n">12</td><td class="n">25</td><td class="n">4</td><td class="n">melee</td><td class="n">medium</td><td>Half damage from missiles while in shield wall</td></tr>
+<tr><td class="name">Longbowmen<span class="sub">ranged</span></td><td class="n">3</td><td class="n">12</td><td class="n">8</td><td class="n">3</td><td class="n">long</td><td class="n">medium</td><td>Extra damage while under Hold</td></tr>
+<tr><td class="name">Knights<span class="sub">shock</span></td><td class="n">4</td><td class="n">8</td><td class="n">36</td><td class="n">8</td><td class="n">melee</td><td class="n">fast</td><td>Triple damage on first contact after a run</td></tr>
+<tr><td class="name">Trebuchet<span class="sub">heavy</span></td><td class="n">5</td><td class="n">1</td><td class="n">40</td><td class="n">12 area</td><td class="n">very long</td><td class="n">slow</td><td>Cannot hit anything close to it</td></tr>
+<tr><td class="name">Court wizard<span class="sub">caster</span></td><td class="n">3</td><td class="n">1</td><td class="n">20</td><td class="n">none</td><td class="n">long</td><td class="n">medium</td><td>Every beat, shields one squad in his banner from missiles</td></tr>
+</table></div></section>
+<section class="grave"><h3>The Grave</h3><p class="rule">Harvest: each beat, up to 6 corpses near your soldiers rise as bone thralls.</p><div class="scroll"><table><tr><th>Unit</th><th>Supply</th><th>Squad</th><th>Health</th><th>Damage</th><th>Range</th><th>Speed</th><th>Ability</th></tr>
+<tr><td class="name">Bone thralls<span class="sub">chaff, common</span></td><td class="n">2</td><td class="n">28</td><td class="n">8</td><td class="n">2</td><td class="n">melee</td><td class="n">slow</td><td>None</td></tr>
+<tr><td class="name">Grave guard<span class="sub">line</span></td><td class="n">3</td><td class="n">10</td><td class="n">34</td><td class="n">4</td><td class="n">melee</td><td class="n">slow</td><td>The first time the squad is wiped out, a third of it stands again</td></tr>
+<tr><td class="name">Skeleton archers<span class="sub">ranged</span></td><td class="n">3</td><td class="n">16</td><td class="n">5</td><td class="n">2</td><td class="n">long</td><td class="n">slow</td><td>Keeps firing while falling back</td></tr>
+<tr><td class="name">Wraith riders<span class="sub">shock</span></td><td class="n">4</td><td class="n">8</td><td class="n">40</td><td class="n">10</td><td class="n">melee</td><td class="n">fast</td><td>Passes through enemy lines to reach the rear</td></tr>
+<tr><td class="name">Bone colossus<span class="sub">heavy</span></td><td class="n">6</td><td class="n">1</td><td class="n">220</td><td class="n">18 area</td><td class="n">melee</td><td class="n">slow</td><td>Consumes nearby corpses to heal</td></tr>
+<tr><td class="name">Necromancer<span class="sub">caster</span></td><td class="n">3</td><td class="n">1</td><td class="n">20</td><td class="n">none</td><td class="n">long</td><td class="n">slow</td><td>Corpses his banner raises come back as grave guard, 1 per beat</td></tr>
+</table></div></section>
+<section class="horde"><h3>The Horde</h3><p class="rule">Bloodlust: each enemy squad a banner destroys gives +10% damage and +3% speed, to 10 stacks. Holding drains it.</p><div class="scroll"><table><tr><th>Unit</th><th>Supply</th><th>Squad</th><th>Health</th><th>Damage</th><th>Range</th><th>Speed</th><th>Ability</th></tr>
+<tr><td class="name">Goblin rabble<span class="sub">chaff, common</span></td><td class="n">2</td><td class="n">30</td><td class="n">4</td><td class="n">2</td><td class="n">melee</td><td class="n">fast</td><td>None</td></tr>
+<tr><td class="name">Orc warriors<span class="sub">line</span></td><td class="n">3</td><td class="n">12</td><td class="n">28</td><td class="n">7</td><td class="n">melee</td><td class="n">medium</td><td>Attacks faster once the squad is below half strength</td></tr>
+<tr><td class="name">Goblin slingers<span class="sub">ranged</span></td><td class="n">3</td><td class="n">20</td><td class="n">4</td><td class="n">2</td><td class="n">short</td><td class="n">fast</td><td>Backs away from melee while still firing</td></tr>
+<tr><td class="name">Wolf riders<span class="sub">shock</span></td><td class="n">4</td><td class="n">12</td><td class="n">24</td><td class="n">7</td><td class="n">melee</td><td class="n">very fast</td><td>Extra damage to squads already fighting something else</td></tr>
+<tr><td class="name">Troll<span class="sub">heavy</span></td><td class="n">6</td><td class="n">1</td><td class="n">360</td><td class="n">12 area</td><td class="n">melee</td><td class="n">medium</td><td>Heals whenever it has not been hit for a few seconds</td></tr>
+<tr><td class="name">Shaman<span class="sub">caster</span></td><td class="n">2</td><td class="n">1</td><td class="n">20</td><td class="n">none</td><td class="n">long</td><td class="n">medium</td><td>His banner moves and strikes faster for two beats after it is ordered to advance</td></tr>
+</table></div></section>
+<section><h2>Upgrades</h2><p class="rule">Each improves one unit type for the player who drafts it. Two per starting unit, one for most of the rest.</p><div class="scroll"><table><tr><th>Upgrade</th><th>Unit</th><th>Effect</th><th>Rarity</th></tr>
+<tr><td class="name">Drilled Levy</td><td class="f-crown">Levy spearmen</td><td>+50% health</td><td class="tag">common</td></tr>
+<tr><td class="name">Pavises</td><td class="f-crown">Levy spearmen</td><td>Half damage from missiles</td><td class="tag">common</td></tr>
+<tr><td class="name">Thrall Tide</td><td class="f-grave">Bone thralls</td><td>8 more bodies per squad</td><td class="tag">common</td></tr>
+<tr><td class="name">Grasping Dead</td><td class="f-grave">Bone thralls</td><td>Enemies they strike are slowed</td><td class="tag">common</td></tr>
+<tr><td class="name">Goblin Nets</td><td class="f-horde">Goblin rabble</td><td>Enemies they strike are slowed</td><td class="tag">common</td></tr>
+<tr><td class="name">Backstabbers</td><td class="f-horde">Goblin rabble</td><td>Double damage to squads already in a fight</td><td class="tag">common</td></tr>
+<tr><td class="name">Plate Harness</td><td class="f-crown">Men-at-arms</td><td>Much more armour, slightly slower</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Bodkin Arrows</td><td class="f-crown">Longbowmen</td><td>Ignores armour</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Barded Horses</td><td class="f-crown">Knights</td><td>+50% health</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Grave Blades</td><td class="f-grave">Grave guard</td><td>Each kill leaves two corpses</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Cleavers</td><td class="f-horde">Orc warriors</td><td>Blows also hit an adjacent enemy</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Great Wolves</td><td class="f-horde">Wolf riders</td><td>4 more riders per squad</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Counterweight</td><td class="f-crown">Trebuchet</td><td>Fires half again as fast</td><td class="tag">rare</td></tr>
+<tr><td class="name">Thick Hide</td><td class="f-horde">Troll</td><td>Half damage from missiles</td><td class="tag">rare</td></tr>
+</table></div></section>
+<section><h2>Doctrines</h2><p class="rule">Standing rules for the whole warband. A player holds four at most. Faction doctrines count toward that faction's allegiance.</p><div class="scroll"><table><tr><th>Doctrine</th><th>Faction</th><th>Effect</th><th>Rarity</th></tr>
+<tr><td class="name">Shield Brothers</td><td class="f-crown">The Crown</td><td>Squads in a shield wall share damage across the banner</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Fresh Reserves</td><td class="f-crown">The Crown</td><td>The reserve banner gains Discipline twice as fast until it first fights</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Chivalry</td><td class="f-crown">The Crown</td><td>Shock units get double the Discipline bonus</td><td class="tag">rare</td></tr>
+<tr><td class="name">Mass Graves</td><td class="f-grave">The Grave</td><td>Each corpse can be raised twice</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Cold Ground</td><td class="f-grave">The Grave</td><td>Enemies standing among corpses are slowed</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">The Dead Don&#x27;t Rest</td><td class="f-grave">The Grave</td><td>Your own wiped-out squads rise once as bone thralls, beyond the Harvest limit</td><td class="tag">rare</td></tr>
+<tr><td class="name">Blood Tide</td><td class="f-horde">The Horde</td><td>Bloodlust stacks are shared by all your banners at half value</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Green Flood</td><td class="f-horde">The Horde</td><td>Goblin squads cost 1 supply</td><td class="tag">rare</td></tr>
+<tr><td class="name">Might Makes Right</td><td class="f-horde">The Horde</td><td>Heavy units gain two stacks per kill</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Free Company</td><td class="">Any</td><td>While you hold no allegiance, common units gain +25% health and damage</td><td class="tag">common</td></tr>
+<tr><td class="name">Deep Reserves</td><td class="">Any</td><td>+2 supply cap</td><td class="tag">common</td></tr>
+<tr><td class="name">Forced March</td><td class="">Any</td><td>All banners move faster for the first 15 s</td><td class="tag">common</td></tr>
+<tr><td class="name">War Council</td><td class="">Any</td><td>One extra mission is offered to you each round</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Quartermaster</td><td class="">Any</td><td>One free reroll in every draft</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Spies</td><td class="">Any</td><td>At deploy, learn the shape of each neighbour&#x27;s mission, not its text</td><td class="tag">rare</td></tr>
+</table></div></section>
+<section><h2>Relics</h2><p class="rule">Two at most. Offered rarely, and three at once as the reward for the Kingmaker campaign.</p><div class="scroll"><table><tr><th>Relic</th><th>Effect</th></tr>
+<tr><td class="name">The Crow Banner</td><td>Your units take half damage from the closing ring</td></tr>
+<tr><td class="name">Horn of the Last Stand</td><td>Once per battle, a banner reduced to one squad deals double damage for a beat</td></tr>
+<tr><td class="name">Powder Keg</td><td>The first of your heavy units to die each battle explodes</td></tr>
+<tr><td class="name">Turncoat&#x27;s Purse</td><td>Once per match, exchange one allegiance for another</td></tr>
+<tr><td class="name">Gambler&#x27;s Seal</td><td>A failed all-or-nothing mission pays 1 seal instead of none</td></tr>
+<tr><td class="name">Field Surgeon</td><td>The first squad you lose each battle returns at half strength two beats later</td></tr>
+</table></div></section>
+<section><h2>Heroes</h2><p class="rule">One per warband, offered from round 4. A hero rides with one banner and changes how that banner plays.</p><div class="scroll"><table><tr><th>Hero</th><th>Faction</th><th>Aura</th></tr>
+<tr><td class="name">The Marshal</td><td class="f-crown">The Crown</td><td>The banner may change formation without losing Discipline</td></tr>
+<tr><td class="name">The Lance Captain</td><td class="f-crown">The Crown</td><td>Knights&#x27; Charge refreshes each time the banner is ordered in a new direction</td></tr>
+<tr><td class="name">The Grave Warden</td><td class="f-grave">The Grave</td><td>Harvest raises 3 more corpses per beat within this banner&#x27;s reach</td></tr>
+<tr><td class="name">The Pale Lady</td><td class="f-grave">The Grave</td><td>The banner heals for every enemy squad it destroys</td></tr>
+<tr><td class="name">The Warboss</td><td class="f-horde">The Horde</td><td>Bloodlust stacks no longer drain while the banner holds</td></tr>
+<tr><td class="name">The Beastmaster</td><td class="f-horde">The Horde</td><td>Kills made while ordered left or right give two stacks instead of one</td></tr>
+</table></div></section></div>
