@@ -121,4 +121,62 @@ public class BalanceTests
         }
         Assert.True(seals >= rounds, $"bots earned {seals} seals over {rounds} player-rounds; they should average at least one");
     }
+
+    [Fact]
+    public void Build_defining_cards_change_what_a_unit_is()
+    {
+        var match = new Match(Game, 2, 1);
+        PlayerState player = match.Player(0);
+        UnitDef troll = Game.Unit("troll"), thralls = Game.Unit("bone_thralls"), guard = Game.Unit("grave_guard"), bows = Game.Unit("longbowmen");
+
+        player.UpgradeList.Add("boulder_thrower");
+        Assert.Equal(UnitRange.Short, match.EffectiveUnit(player, troll).Range);
+        Assert.Equal(UnitRange.Melee, match.EffectiveUnit(match.Player(1), troll).Range);
+
+        player.DoctrineList.Add("death_march");
+        player.DoctrineList.Add("levy_en_masse");
+        player.DoctrineList.Add("sergeants");
+        player.DoctrineList.Add("arrow_storm");
+        Assert.Equal(UnitSpeed.Medium, match.EffectiveUnit(player, thralls).Speed);
+        Assert.Equal(thralls.SquadSize * 3 / 2, match.EffectiveUnit(player, thralls).SquadSize);
+        Assert.Equal(guard.SquadSize, match.EffectiveUnit(player, guard).SquadSize);
+        Assert.True(match.EffectiveUnit(player, guard).Health > guard.Health);
+        Assert.Contains("arrow_storm", match.EffectiveUnit(player, bows).Upgrades);
+
+        player.RelicList.Add("heart_of_the_mountain");
+        player.RelicList.Add("ragged_standard");
+        Assert.Equal(troll.Health * 130 / 100, match.EffectiveUnit(player, troll).Health);
+        Assert.Equal(thralls.Damage + 1, match.EffectiveUnit(player, thralls).Damage);
+        Assert.Equal(guard.Damage, match.EffectiveUnit(player, guard).Damage);
+    }
+
+    [Fact]
+    public void Supply_doctrines_make_a_role_cheaper()
+    {
+        var match = new Match(Game, 2, 1);
+        int knights = Game.UnitIndex("knights"), troll = Game.UnitIndex("troll"), levy = Game.UnitIndex("levy_spearmen");
+        match.Player(0).DoctrineList.Add("horse_lords");
+        match.Player(0).DoctrineList.Add("siege_train");
+        Assert.Equal(Game.Units[knights].Supply - 1, match.SupplyOf(0, knights));
+        Assert.Equal(Game.Units[troll].Supply - 1, match.SupplyOf(0, troll));
+        Assert.Equal(Game.Units[levy].Supply, match.SupplyOf(0, levy));
+        Assert.Equal(Game.Units[knights].Supply, match.SupplyOf(1, knights));
+    }
+
+    [Fact]
+    public void Halberds_cut_down_horsemen()
+    {
+        int Left(bool halberds)
+        {
+            UnitDef[] units = Game.Units.ToArray();
+            int men = Game.UnitIndex("men_at_arms");
+            if (halberds) units[men] = units[men] with { Upgrades = new[] { "halberds" } };
+            var battle = new Battle(units, 11);
+            battle.AddSquad(0, men, FixVec2.FromInts(-6, 0));
+            battle.AddSquad(1, Game.UnitIndex("knights"), FixVec2.FromInts(6, 0));
+            while (battle.Winner is null && battle.Tick < 120 * Battle.TicksPerSecond) battle.Step();
+            return battle.AliveCount(0) - battle.AliveCount(1);
+        }
+        Assert.True(Left(true) > Left(false), "halberds should swing the fight against knights");
+    }
 }

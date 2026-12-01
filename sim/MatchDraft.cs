@@ -273,6 +273,17 @@ public sealed partial class Match
                 if (player.DoctrineList.Contains(doctrine.Id)) continue;
                 // A doctrine that only speaks of goblins is a dead card without any.
                 if (doctrine.Id == "green_flood" && !player.RosterList.Any(s => _data.Units[s.Unit].Id.StartsWith("goblin_", StringComparison.Ordinal))) continue;
+                // The same goes for doctrines that only help a role you do not field.
+                string? needs = doctrine.Id switch
+                {
+                    "siege_train" => "heavy",
+                    "horse_lords" or "chivalry" => "shock",
+                    "arrow_storm" or "kings_archers" => "ranged",
+                    "sergeants" => "line",
+                    _ => null,
+                };
+                if (doctrine.Id is "siege_train" or "horse_lords" or "arrow_storm" or "kings_archers" or "sergeants"
+                    && !player.RosterList.Any(s => _data.Units[s.Unit].Role == needs)) continue;
                 bool onBuild = doctrine.Faction is not null
                     && player.Allegiance[Array.IndexOf(GameData.Factions, doctrine.Faction)] > 0;
                 string text = doctrine.Faction is null ? doctrine.Effect : $"{doctrine.Effect}. Counts toward the {FactionName(doctrine.Faction)}.";
@@ -363,6 +374,25 @@ public sealed partial class Match
             damage = (damage * 125 + 50) / 100;
         }
 
-        return unit with { Health = health, SquadSize = size, Damage = damage, Upgrades = carried.Count == 0 ? unit.Upgrades : carried.ToArray() };
+        UnitRange range = carried.Contains("boulder_thrower") ? UnitRange.Short : unit.Range;
+        UnitSpeed speed = unit.Speed;
+
+        // Doctrines and relics that change what a unit is. Those the battle has to know about
+        // ride along with the unit's upgrades, so the battle reads them the same way.
+        List<string> doctrines = player.DoctrineList, relics = player.RelicList;
+        if (speed == UnitSpeed.Slow && doctrines.Contains("death_march")) speed = UnitSpeed.Medium;
+        if (unit.Common && doctrines.Contains("levy_en_masse")) size = size * 3 / 2;
+        if (unit.Role == "line" && doctrines.Contains("sergeants")) health = (health * 125 + 50) / 100;
+        if (unit.Role == "ranged" && doctrines.Contains("arrow_storm")) carried.Add("arrow_storm");
+        if (unit.Common && damage > 0 && relics.Contains("ragged_standard")) damage++;
+        if (unit.Role == "heavy" && relics.Contains("heart_of_the_mountain")) health = (health * 130 + 50) / 100;
+        if (damage > 0 && range == UnitRange.Melee && relics.Contains("whetstone")) carried.Add("whetstone");
+        if (damage > 0 && range != UnitRange.Melee && relics.Contains("fletchers_kit")) carried.Add("fletchers_kit");
+
+        return unit with
+        {
+            Health = health, SquadSize = size, Damage = damage, Range = range, Speed = speed,
+            Upgrades = carried.Count == 0 ? unit.Upgrades : carried.ToArray(),
+        };
     }
 }

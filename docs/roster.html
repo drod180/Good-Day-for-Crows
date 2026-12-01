@@ -35,7 +35,7 @@ td.name{font-weight:600;white-space:nowrap}
 <h1>A Good Day for Crows: roster and cards</h1>
 <p class="lede">Everything a warband can field or draft in version 0.1, with the numbers as they stand after tonight's balance pass. All of it is in the data files and working in the simulation.</p>
 </header>
-<div class="tally"><span><b>18</b>units</span><span><b>14</b>upgrades</span><span><b>15</b>doctrines</span><span><b>6</b>relics</span><span><b>6</b>heroes</span><span><b>30</b>missions</span></div>
+<div class="tally"><span><b>18</b>units</span><span><b>28</b>upgrades</span><span><b>25</b>doctrines</span><span><b>12</b>relics</span><span><b>6</b>heroes</span><span><b>30</b>missions</span></div>
 <section><h2>Units</h2><p class="rule">Six to a faction, one per role. Chaff are the common units everyone starts with two squads of. A squad costs its supply to field and returns at full strength every round.</p></section>
 
 <section class="crown"><h3>The Crown</h3><p class="rule">Discipline: a banner that keeps its formation gains a level each beat, +3% damage and armour a level, to 5.</p><div class="scroll"><table><tr><th>Unit</th><th>Supply</th><th>Squad</th><th>Health</th><th>Damage</th><th>Range</th><th>Speed</th><th>Ability</th></tr>
@@ -62,7 +62,7 @@ td.name{font-weight:600;white-space:nowrap}
 <tr><td class="name">Troll<span class="sub">heavy</span></td><td class="n">6</td><td class="n">1</td><td class="n">360</td><td class="n">12 area</td><td class="n">melee</td><td class="n">medium</td><td>Heals whenever it has not been hit for a few seconds</td></tr>
 <tr><td class="name">Shaman<span class="sub">caster</span></td><td class="n">2</td><td class="n">1</td><td class="n">20</td><td class="n">none</td><td class="n">long</td><td class="n">medium</td><td>His banner moves and strikes faster for two beats after it is ordered to advance</td></tr>
 </table></div></section>
-<section><h2>Upgrades</h2><p class="rule">Each improves one unit type for the player who drafts it. Two per starting unit, one for most of the rest.</p><div class="scroll"><table><tr><th>Upgrade</th><th>Unit</th><th>Effect</th><th>Rarity</th></tr>
+<section><h2>Upgrades</h2><p class="rule">Each improves one unit type for the player who drafts it. Two or three per unit. The rare ones change how the unit fights.</p><div class="scroll"><table><tr><th>Upgrade</th><th>Unit</th><th>Effect</th><th>Rarity</th></tr>
 <tr><td class="name">Drilled Levy</td><td class="f-crown">Levy spearmen</td><td>+50% health</td><td class="tag">common</td></tr>
 <tr><td class="name">Pavises</td><td class="f-crown">Levy spearmen</td><td>Half damage from missiles</td><td class="tag">common</td></tr>
 <tr><td class="name">Thrall Tide</td><td class="f-grave">Bone thralls</td><td>8 more bodies per squad</td><td class="tag">common</td></tr>
@@ -77,6 +77,20 @@ td.name{font-weight:600;white-space:nowrap}
 <tr><td class="name">Great Wolves</td><td class="f-horde">Wolf riders</td><td>4 more riders per squad</td><td class="tag">uncommon</td></tr>
 <tr><td class="name">Counterweight</td><td class="f-crown">Trebuchet</td><td>Fires half again as fast</td><td class="tag">rare</td></tr>
 <tr><td class="name">Thick Hide</td><td class="f-horde">Troll</td><td>Half damage from missiles</td><td class="tag">rare</td></tr>
+<tr><td class="name">Halberds</td><td class="f-crown">Men-at-arms</td><td>Double damage to shock and heavy units</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Massed Volleys</td><td class="f-crown">Longbowmen</td><td>Each arrow falls on everyone close to its mark, but they loose half as often</td><td class="tag">rare</td></tr>
+<tr><td class="name">Couched Lances</td><td class="f-crown">Knights</td><td>Charge again after a one-second run instead of three</td><td class="tag">rare</td></tr>
+<tr><td class="name">Scatter Shot</td><td class="f-crown">Trebuchet</td><td>The blast is half again as wide</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Greater Aegis</td><td class="f-crown">Court wizard</td><td>Shields every squad in his banner, not one</td><td class="tag">rare</td></tr>
+<tr><td class="name">Unbreaking</td><td class="f-grave">Grave guard</td><td>Half the squad stands again, not a third</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Barbed Arrows</td><td class="f-grave">Skeleton archers</td><td>Enemies they strike are slowed</td><td class="tag">common</td></tr>
+<tr><td class="name">Soul Drinkers</td><td class="f-grave">Wraith riders</td><td>A rider heals 10 health with every kill</td><td class="tag">rare</td></tr>
+<tr><td class="name">Bone Plating</td><td class="f-grave">Bone colossus</td><td>Much more armour</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Black Candle</td><td class="f-grave">Necromancer</td><td>Raises two grave guard a beat, not one</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Berserkers</td><td class="f-horde">Orc warriors</td><td>Frenzied from the first blow, not only below half strength</td><td class="tag">rare</td></tr>
+<tr><td class="name">Poisoned Stones</td><td class="f-horde">Goblin slingers</td><td>Ignores armour</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Hamstring</td><td class="f-horde">Wolf riders</td><td>Enemies they strike are slowed</td><td class="tag">common</td></tr>
+<tr><td class="name">Boulder Thrower</td><td class="f-horde">Troll</td><td>Hurls boulders from short range instead of wading in</td><td class="tag">rare</td></tr>
 </table></div></section>
 <section><h2>Doctrines</h2><p class="rule">Standing rules for the whole warband. A player holds four at most. Faction doctrines count toward that faction's allegiance.</p><div class="scroll"><table><tr><th>Doctrine</th><th>Faction</th><th>Effect</th><th>Rarity</th></tr>
 <tr><td class="name">Shield Brothers</td><td class="f-crown">The Crown</td><td>Squads in a shield wall share damage across the banner</td><td class="tag">uncommon</td></tr>
@@ -94,6 +108,16 @@ td.name{font-weight:600;white-space:nowrap}
 <tr><td class="name">War Council</td><td class="">Any</td><td>One extra mission is offered to you each round</td><td class="tag">uncommon</td></tr>
 <tr><td class="name">Quartermaster</td><td class="">Any</td><td>One free reroll in every draft</td><td class="tag">uncommon</td></tr>
 <tr><td class="name">Spies</td><td class="">Any</td><td>At deploy, learn the shape of each neighbour&#x27;s mission, not its text</td><td class="tag">rare</td></tr>
+<tr><td class="name">Hold Fast</td><td class="f-crown">The Crown</td><td>Banners under Hold take a third less damage in melee and some less from missiles</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">King&#x27;s Archers</td><td class="f-crown">The Crown</td><td>Ranged units get double the Discipline bonus</td><td class="tag">rare</td></tr>
+<tr><td class="name">Bone Tithe</td><td class="f-grave">The Grave</td><td>Harvest raises 3 more corpses a beat, and works without an allegiance</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Death March</td><td class="f-grave">The Grave</td><td>Your slow units march at medium speed</td><td class="tag">rare</td></tr>
+<tr><td class="name">Red Mist</td><td class="f-horde">The Horde</td><td>Every banner starts each battle with 3 stacks of Bloodlust</td><td class="tag">rare</td></tr>
+<tr><td class="name">Levy en Masse</td><td class="">Any</td><td>Squads of common units field half again as many bodies</td><td class="tag">rare</td></tr>
+<tr><td class="name">Siege Train</td><td class="">Any</td><td>Heavy units cost 1 less supply</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Horse Lords</td><td class="">Any</td><td>Shock units cost 1 less supply</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Arrow Storm</td><td class="">Any</td><td>Ranged units loose a quarter faster</td><td class="tag">uncommon</td></tr>
+<tr><td class="name">Sergeants</td><td class="">Any</td><td>Line units have a quarter more health</td><td class="tag">common</td></tr>
 </table></div></section>
 <section><h2>Relics</h2><p class="rule">Two at most. Offered rarely, and three at once as the reward for the Kingmaker campaign.</p><div class="scroll"><table><tr><th>Relic</th><th>Effect</th></tr>
 <tr><td class="name">The Crow Banner</td><td>Your units take half damage from the closing ring</td></tr>
@@ -102,6 +126,12 @@ td.name{font-weight:600;white-space:nowrap}
 <tr><td class="name">Turncoat&#x27;s Purse</td><td>Once per match, exchange one allegiance for another</td></tr>
 <tr><td class="name">Gambler&#x27;s Seal</td><td>A failed all-or-nothing mission pays 1 seal instead of none</td></tr>
 <tr><td class="name">Field Surgeon</td><td>The first squad you lose each battle returns at half strength two beats later</td></tr>
+<tr><td class="name">The King&#x27;s Whetstone</td><td>Your melee units deal 15% more damage</td></tr>
+<tr><td class="name">Fletcher&#x27;s Kit</td><td>Your missiles deal 15% more damage</td></tr>
+<tr><td class="name">The War Table</td><td>One more mission slot every round</td></tr>
+<tr><td class="name">The Ragged Standard</td><td>Your common units deal 1 more damage</td></tr>
+<tr><td class="name">Heart of the Mountain</td><td>Your heavy units have 30% more health</td></tr>
+<tr><td class="name">The Keepstone</td><td>Your base takes 3 less damage from every lost battle</td></tr>
 </table></div></section>
 <section><h2>Heroes</h2><p class="rule">One per warband, offered from round 4. A hero rides with one banner and changes how that banner plays.</p><div class="scroll"><table><tr><th>Hero</th><th>Faction</th><th>Aura</th></tr>
 <tr><td class="name">The Marshal</td><td class="f-crown">The Crown</td><td>The banner may change formation without losing Discipline</td></tr>

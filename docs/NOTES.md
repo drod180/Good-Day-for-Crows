@@ -21,6 +21,15 @@ A first pass has been made with numbers from bot matches (`botrunner stats` and
 - **Matches ran short.** Base health is 120 (was 100), and a winner's surviving supply adds
   at most 6 to the damage. Bot matches now last 8.7 rounds on average, 7 to 11, against 7.4
   before. The design wants 8 to 12.
+- **Longer matches, second pass.** Flat base damage per lost battle went from 5 to 2. Bot
+  matches now average 9.6 rounds (8 to 11) with four players.
+- **More cards (28 upgrades, 25 doctrines, 12 relics).** Every unit has a second or third
+  upgrade, and the rare ones change how it fights: trolls that throw boulders, knights that
+  re-charge after a one-second run, longbows that fire slow area volleys, orcs frenzied
+  from the start. Rare doctrines point at a build (Death March, Red Mist, Levy en Masse,
+  King's Archers); supply doctrines (Siege Train, Horse Lords) reward going deep on a role.
+  Role doctrines are only offered to a roster that fields the role. The new cards' numbers
+  are first guesses: only match length was measured after adding them.
 - **A battered base rallies.** Every 20 base health lost gives +1 supply cap, to +4
   (`MatchRules.BaseLossPerRallySupply`). It made no measurable difference to who wins: the
   player with the healthiest base still wins about 40% of four-way battles where even odds

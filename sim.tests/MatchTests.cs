@@ -225,8 +225,8 @@ public class MatchTests
         Assert.Equal(0, match.LastResult(winner)!.BaseDamage);
         Assert.Equal(120, match.Player(winner).BaseHealth);
         int damage = match.LastResult(loser)!.BaseDamage;
-        Assert.True(damage >= 5 + 2, "flat damage plus the round");
-        Assert.True(damage <= 5 + 2 + 6, "plus at most the winner's whole army");
+        Assert.True(damage >= 2 + 2, "flat damage plus the round");
+        Assert.True(damage <= 2 + 2 + 6, "plus at most the winner's whole army");
         Assert.Equal(120 - damage, match.Player(loser).BaseHealth);
 
         // Four seals: pick 1 of 3 with a reroll. No seals: pick 1 of 2, commons only.

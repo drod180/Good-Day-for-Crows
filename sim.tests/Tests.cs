@@ -126,9 +126,9 @@ public class GameDataTests
         Assert.Equal(9, game.Missions.Count(m => m.Shape == "all_or_nothing"));
         Assert.Equal(5, game.Missions.Count(m => m.Shape == "multi_part"));
         Assert.Equal(5, game.Missions.Count(m => m.Shape == "campaign"));
-        Assert.Equal(14, game.Offers.Upgrades.Length);
-        Assert.Equal(15, game.Offers.Doctrines.Length);
-        Assert.Equal(6, game.Offers.Relics.Length);
+        Assert.Equal(28, game.Offers.Upgrades.Length);
+        Assert.Equal(25, game.Offers.Doctrines.Length);
+        Assert.Equal(12, game.Offers.Relics.Length);
         Assert.Equal(6, game.Offers.Heroes.Length);
     }
 

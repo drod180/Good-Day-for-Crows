@@ -24,7 +24,21 @@
     {"id": "cleavers", "name": "Cleavers", "unit": "orc_warriors", "effect": "Blows also hit an adjacent enemy", "rarity": "uncommon"},
     {"id": "great_wolves", "name": "Great Wolves", "unit": "wolf_riders", "effect": "4 more riders per squad", "rarity": "uncommon"},
     {"id": "counterweight", "name": "Counterweight", "unit": "trebuchet", "effect": "Fires half again as fast", "rarity": "rare"},
-    {"id": "thick_hide", "name": "Thick Hide", "unit": "troll", "effect": "Half damage from missiles", "rarity": "rare"}
+    {"id": "thick_hide", "name": "Thick Hide", "unit": "troll", "effect": "Half damage from missiles", "rarity": "rare"},
+    {"id": "halberds", "name": "Halberds", "unit": "men_at_arms", "effect": "Double damage to shock and heavy units", "rarity": "uncommon"},
+    {"id": "massed_volleys", "name": "Massed Volleys", "unit": "longbowmen", "effect": "Each arrow falls on everyone close to its mark, but they loose half as often", "rarity": "rare"},
+    {"id": "couched_lances", "name": "Couched Lances", "unit": "knights", "effect": "Charge again after a one-second run instead of three", "rarity": "rare"},
+    {"id": "scatter_shot", "name": "Scatter Shot", "unit": "trebuchet", "effect": "The blast is half again as wide", "rarity": "uncommon"},
+    {"id": "greater_aegis", "name": "Greater Aegis", "unit": "court_wizard", "effect": "Shields every squad in his banner, not one", "rarity": "rare"},
+    {"id": "unbreaking", "name": "Unbreaking", "unit": "grave_guard", "effect": "Half the squad stands again, not a third", "rarity": "uncommon"},
+    {"id": "barbed_arrows", "name": "Barbed Arrows", "unit": "skeleton_archers", "effect": "Enemies they strike are slowed", "rarity": "common"},
+    {"id": "soul_drinkers", "name": "Soul Drinkers", "unit": "wraith_riders", "effect": "A rider heals 10 health with every kill", "rarity": "rare"},
+    {"id": "bone_plating", "name": "Bone Plating", "unit": "bone_colossus", "effect": "Much more armour", "rarity": "uncommon"},
+    {"id": "black_candle", "name": "Black Candle", "unit": "necromancer", "effect": "Raises two grave guard a beat, not one", "rarity": "uncommon"},
+    {"id": "berserkers", "name": "Berserkers", "unit": "orc_warriors", "effect": "Frenzied from the first blow, not only below half strength", "rarity": "rare"},
+    {"id": "poisoned_stones", "name": "Poisoned Stones", "unit": "goblin_slingers", "effect": "Ignores armour", "rarity": "uncommon"},
+    {"id": "hamstring", "name": "Hamstring", "unit": "wolf_riders", "effect": "Enemies they strike are slowed", "rarity": "common"},
+    {"id": "boulder_thrower", "name": "Boulder Thrower", "unit": "troll", "effect": "Hurls boulders from short range instead of wading in", "rarity": "rare"}
   ],
   "doctrines": [
     {"id": "shield_brothers", "name": "Shield Brothers", "faction": "crown", "effect": "Squads in a shield wall share damage across the banner", "rarity": "uncommon"},
@@ -41,7 +55,17 @@
     {"id": "forced_march", "name": "Forced March", "faction": null, "effect": "All banners move faster for the first 15 s", "rarity": "common"},
     {"id": "war_council", "name": "War Council", "faction": null, "effect": "One extra mission is offered to you each round", "rarity": "uncommon"},
     {"id": "quartermaster", "name": "Quartermaster", "faction": null, "effect": "One free reroll in every draft", "rarity": "uncommon"},
-    {"id": "spies", "name": "Spies", "faction": null, "effect": "At deploy, learn the shape of each neighbour's mission, not its text", "rarity": "rare"}
+    {"id": "spies", "name": "Spies", "faction": null, "effect": "At deploy, learn the shape of each neighbour's mission, not its text", "rarity": "rare"},
+    {"id": "hold_fast", "name": "Hold Fast", "faction": "crown", "effect": "Banners under Hold take a third less damage in melee and some less from missiles", "rarity": "uncommon"},
+    {"id": "kings_archers", "name": "King's Archers", "faction": "crown", "effect": "Ranged units get double the Discipline bonus", "rarity": "rare"},
+    {"id": "bone_tithe", "name": "Bone Tithe", "faction": "grave", "effect": "Harvest raises 3 more corpses a beat, and works without an allegiance", "rarity": "uncommon"},
+    {"id": "death_march", "name": "Death March", "faction": "grave", "effect": "Your slow units march at medium speed", "rarity": "rare"},
+    {"id": "red_mist", "name": "Red Mist", "faction": "horde", "effect": "Every banner starts each battle with 3 stacks of Bloodlust", "rarity": "rare"},
+    {"id": "levy_en_masse", "name": "Levy en Masse", "faction": null, "effect": "Squads of common units field half again as many bodies", "rarity": "rare"},
+    {"id": "siege_train", "name": "Siege Train", "faction": null, "effect": "Heavy units cost 1 less supply", "rarity": "uncommon"},
+    {"id": "horse_lords", "name": "Horse Lords", "faction": null, "effect": "Shock units cost 1 less supply", "rarity": "uncommon"},
+    {"id": "arrow_storm", "name": "Arrow Storm", "faction": null, "effect": "Ranged units loose a quarter faster", "rarity": "uncommon"},
+    {"id": "sergeants", "name": "Sergeants", "faction": null, "effect": "Line units have a quarter more health", "rarity": "common"}
   ],
   "relics": [
     {"id": "crow_banner", "name": "The Crow Banner", "effect": "Your units take half damage from the closing ring"},
@@ -49,7 +73,13 @@
     {"id": "powder_keg", "name": "Powder Keg", "effect": "The first of your heavy units to die each battle explodes"},
     {"id": "turncoats_purse", "name": "Turncoat's Purse", "effect": "Once per match, exchange one allegiance for another"},
     {"id": "gamblers_seal", "name": "Gambler's Seal", "effect": "A failed all-or-nothing mission pays 1 seal instead of none"},
-    {"id": "field_surgeon", "name": "Field Surgeon", "effect": "The first squad you lose each battle returns at half strength two beats later"}
+    {"id": "field_surgeon", "name": "Field Surgeon", "effect": "The first squad you lose each battle returns at half strength two beats later"},
+    {"id": "whetstone", "name": "The King's Whetstone", "effect": "Your melee units deal 15% more damage"},
+    {"id": "fletchers_kit", "name": "Fletcher's Kit", "effect": "Your missiles deal 15% more damage"},
+    {"id": "war_table", "name": "The War Table", "effect": "One more mission slot every round"},
+    {"id": "ragged_standard", "name": "The Ragged Standard", "effect": "Your common units deal 1 more damage"},
+    {"id": "heart_of_the_mountain", "name": "Heart of the Mountain", "effect": "Your heavy units have 30% more health"},
+    {"id": "keepstone", "name": "The Keepstone", "effect": "Your base takes 3 less damage from every lost battle"}
   ],
   "heroes": [
     {"id": "the_marshal", "name": "The Marshal", "faction": "crown", "aura": "The banner may change formation without losing Discipline"},

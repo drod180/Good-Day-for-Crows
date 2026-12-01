@@ -430,7 +430,17 @@ public sealed class SimpleBot
                     break;
                 case OfferKind.Relic:
                     kind = state.Relics.Count >= data.Offers.Limits.Relics ? -100
-                        : offer.Id == "powder_keg" && Role("heavy") == 0 ? 0 : 6;
+                        : offer.Id switch
+                        {
+                            "powder_keg" => Role("heavy") == 0 ? 0 : 6,
+                            "heart_of_the_mountain" => Role("heavy") == 0 ? -5 : 8,
+                            "fletchers_kit" => Role("ranged") == 0 ? -5 : 4 + 2 * Math.Min(3, Role("ranged")),
+                            "whetstone" => 5 + Math.Min(3, Role("line") + Role("shock")),
+                            "ragged_standard" => 3 + 2 * Math.Min(3, Role("chaff")),
+                            "war_table" => 8,
+                            "keepstone" => state.BaseHealth * 2 < match.Rules.BaseHealth ? 9 : 5,
+                            _ => 6,
+                        };
                     break;
                 default:
                     if (state.Doctrines.Count >= data.Offers.Limits.Doctrines) { kind = -100; break; }
@@ -438,7 +448,15 @@ public sealed class SimpleBot
                     {
                         "deep_reserves" => 9,
                         "green_flood" => 2 + 3 * Math.Min(3, Owned("goblin_rabble") + Owned("goblin_slingers")),
-                        "chivalry" => Role("shock") > 0 ? 6 : -5,
+                        "chivalry" or "horse_lords" => Role("shock") > 0 ? 4 + 2 * Math.Min(3, Role("shock")) : -5,
+                        "siege_train" => Role("heavy") > 0 ? 5 + 2 * Math.Min(2, Role("heavy")) : -5,
+                        "arrow_storm" => Role("ranged") > 0 ? 3 + 2 * Math.Min(3, Role("ranged")) : -5,
+                        "kings_archers" => Role("ranged") > 0 && leaning == "crown" ? 4 + 2 * Math.Min(3, Role("ranged")) : -5,
+                        "sergeants" => Role("line") > 0 ? 3 + 2 * Math.Min(3, Role("line")) : -5,
+                        "levy_en_masse" => 2 + 2 * Math.Min(4, Role("chaff")),
+                        "death_march" => 2 * Math.Min(4, Owned("bone_thralls") + Owned("grave_guard") + Owned("skeleton_archers") + Owned("bone_colossus")) - 2,
+                        "bone_tithe" => leaning == "grave" ? 7 : 3,
+                        "red_mist" => leaning == "horde" ? 9 : 4,
                         "might_makes_right" => Role("heavy") > 0 ? 6 : -5,
                         "free_company" => match.Allegiances(player).Count == 0 && leaning is null ? 6 : -5,
                         "fresh_reserves" => Role("ranged") + Role("caster") > 0 ? 4 : 0,

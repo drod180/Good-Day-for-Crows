@@ -85,6 +85,15 @@ public sealed partial class Battle
     private bool[] _noCorpseByType = Array.Empty<bool>();
     private Fix[] _areaByType = Array.Empty<Fix>();
     private Fix[] _minRangeByType = Array.Empty<Fix>();
+    private int[] _dealtByType = Array.Empty<int>();
+    private int[] _chargeRunByType = Array.Empty<int>();
+    private int[] _healOnKillByType = Array.Empty<int>();
+    private bool[] _antiBigByType = Array.Empty<bool>();
+    private bool[] _alwaysFrenzyByType = Array.Empty<bool>();
+    private bool[] _unbreakingByType = Array.Empty<bool>();
+    private bool[] _greaterAegisByType = Array.Empty<bool>();
+    private bool[] _blackCandleByType = Array.Empty<bool>();
+    private bool[] _rangedRoleByType = Array.Empty<bool>();
     private bool _anyEthereal, _anyDrums, _anyUpkeep, _anyAegis, _anyDarkCraft;
 
     // Per seat, fixed for the battle.
@@ -105,6 +114,8 @@ public sealed partial class Battle
     private bool[] _horn = Array.Empty<bool>();
     private bool[] _powderKeg = Array.Empty<bool>();
     private bool[] _fieldSurgeon = Array.Empty<bool>();
+    private bool[] _holdFast = Array.Empty<bool>();
+    private bool[] _kingsArchers = Array.Empty<bool>();
     private HeroKind[] _heroKind = Array.Empty<HeroKind>();
     private int[] _thrallType = Array.Empty<int>();
     private int[] _graveGuardType = Array.Empty<int>();
@@ -176,6 +187,15 @@ public sealed partial class Battle
         _noCorpseByType = new bool[types];
         _areaByType = new Fix[types];
         _minRangeByType = new Fix[types];
+        _dealtByType = new int[types];
+        _chargeRunByType = new int[types];
+        _healOnKillByType = new int[types];
+        _antiBigByType = new bool[types];
+        _alwaysFrenzyByType = new bool[types];
+        _unbreakingByType = new bool[types];
+        _greaterAegisByType = new bool[types];
+        _blackCandleByType = new bool[types];
+        _rangedRoleByType = new bool[types];
 
         for (int t = 0; t < types; t++)
         {
@@ -185,15 +205,17 @@ public sealed partial class Battle
             bool melee = def.Range == UnitRange.Melee;
 
             _abilityByType[t] = ability;
-            _armourByType[t] = Has("plate_harness") ? 50 : Array.IndexOf(def.Tags, "armoured") >= 0 ? ArmouredPercent : 0;
+            _armourByType[t] = Has("plate_harness") || Has("bone_plating") ? 50 : Array.IndexOf(def.Tags, "armoured") >= 0 ? ArmouredPercent : 0;
             _missileTakenByType[t] = Has("pavises") || Has("thick_hide") ? 50 : 100;
             _intervalByType[t] = ability == Ability.MinimumRange ? 4 * AttackIntervalTicks
                 : def.Area || !melee ? AttackIntervalTicks * 3 / 2 : AttackIntervalTicks;
             if (Has("counterweight")) _intervalByType[t] = _intervalByType[t] * 2 / 3;
+            if (Has("massed_volleys")) _intervalByType[t] = AttackIntervalTicks * 3;
+            if (Has("arrow_storm")) _intervalByType[t] = _intervalByType[t] * 3 / 4;
             _fightBonusByType[t] = Has("backstabbers") ? 200 : ability == Ability.PackHunters ? 150 : 100;
             _corpsesByType[t] = Has("grave_blades") ? 2 : 1;
-            _ignoreArmourByType[t] = Has("bodkin_arrows");
-            _slowOnHitByType[t] = Has("grasping_dead") || Has("goblin_nets");
+            _ignoreArmourByType[t] = Has("bodkin_arrows") || Has("poisoned_stones");
+            _slowOnHitByType[t] = Has("grasping_dead") || Has("goblin_nets") || Has("barbed_arrows") || Has("hamstring");
             _cleaveByType[t] = Has("cleavers");
             _heavyByType[t] = def.Role == "heavy";
             _shockByType[t] = def.Role == "shock";
@@ -201,6 +223,17 @@ public sealed partial class Battle
             _noCorpseByType[t] = Array.IndexOf(def.Tags, "siege") >= 0;
             _areaByType[t] = def.Area ? Fix.FromRatio(melee ? 5 : 6, 2) : Fix.Zero;
             _minRangeByType[t] = ability == Ability.MinimumRange ? Fix.FromInt(8) : Fix.Zero;
+            if (Has("massed_volleys")) _areaByType[t] = Fix.FromRatio(3, 2);
+            if (Has("scatter_shot")) _areaByType[t] = _areaByType[t] * Fix.FromRatio(3, 2);
+            _dealtByType[t] = Has("whetstone") || Has("fletchers_kit") ? 115 : 100;
+            _chargeRunByType[t] = Has("couched_lances") ? TicksPerSecond : ChargeRunTicks;
+            _healOnKillByType[t] = Has("soul_drinkers") ? 10 : 0;
+            _antiBigByType[t] = Has("halberds");
+            _alwaysFrenzyByType[t] = Has("berserkers");
+            _unbreakingByType[t] = Has("unbreaking");
+            _greaterAegisByType[t] = Has("greater_aegis");
+            _blackCandleByType[t] = Has("black_candle");
+            _rangedRoleByType[t] = def.Role == "ranged";
             if (Has("plate_harness")) _speedByType[t] = _speedByType[t] * Fix.FromRatio(9, 10);
 
             _anyEthereal |= ability == Ability.Ethereal;
@@ -228,6 +261,9 @@ public sealed partial class Battle
         _horn = new bool[seats];
         _powderKeg = new bool[seats];
         _fieldSurgeon = new bool[seats];
+        _holdFast = new bool[seats];
+        _kingsArchers = new bool[seats];
+        var redMist = new bool[seats];
         _heroKind = new HeroKind[seats];
         _thrallType = new int[seats];
         _graveGuardType = new int[seats];
@@ -266,6 +302,14 @@ public sealed partial class Battle
             _horn[p] = Relic("horn_of_the_last_stand");
             _powderKeg[p] = Relic("powder_keg");
             _fieldSurgeon[p] = Relic("field_surgeon");
+            _holdFast[p] = Doctrine("hold_fast");
+            _kingsArchers[p] = Doctrine("kings_archers");
+            if (Doctrine("bone_tithe")) _harvest[p] += 3;
+            if (Doctrine("red_mist"))
+            {
+                redMist[p] = true;
+                _lustCap[p] = Math.Max(_lustCap[p], 4); // the mist needs no oath
+            }
             _heroKind[p] = HeroFromId(setup.Hero);
             _thrallType[p] = setup.ThrallType;
             _graveGuardType[p] = setup.GraveGuardType;
@@ -277,6 +321,8 @@ public sealed partial class Battle
 
         _discipline = new int[banners];
         _stacks = new int[banners];
+        for (int b = 0; b < banners; b++)
+            if (redMist[b / BannersPerPlayer]) _stacks[b] = 3;
         _bannerSquadsStart = new int[banners];
         _bannerFought = new bool[banners];
         _drumsUntil = new int[banners];
@@ -409,13 +455,16 @@ public sealed partial class Battle
         if (banner.Order == Order.FallBack && ability != Ability.Unhurried) power /= 2;
         power = power * DamageDealtPercent(banner.Formation, melee) / 100;
         power = power * _bannerDealt[bannerIndex] / 1000;
-        if (_shockByType[type] && _chivalry[unit.Owner]) power = power * (100 + DisciplinePercent * _discipline[bannerIndex]) / 100;
+        if ((_shockByType[type] && _chivalry[unit.Owner]) || (_rangedRoleByType[type] && _kingsArchers[unit.Owner]))
+            power = power * (100 + DisciplinePercent * _discipline[bannerIndex]) / 100;
+        power = power * _dealtByType[type] / 100;
         if (ability == Ability.SteadyAim && banner.Order == Order.Hold) power = power * 130 / 100;
         if (_fightBonusByType[type] > 100 && InAnotherFight(victimSquad, unit.Squad))
             power = power * _fightBonusByType[type] / 100;
 
         long first = power;
-        if (ability == Ability.Charge && unit.Run >= ChargeRunTicks)
+        if (_antiBigByType[type] && (_heavyByType[_units[target].TypeIndex] || _shockByType[_units[target].TypeIndex])) first = power * 2;
+        if (ability == Ability.Charge && unit.Run >= _chargeRunByType[type])
         {
             // A wall of shields takes the shock out of a charge; a thin line breaks to it.
             Formation theirs = _banners[_units[target].Owner * BannersPerPlayer + _units[target].Banner].Formation;
@@ -452,7 +501,7 @@ public sealed partial class Battle
         }
 
         int interval = _intervalByType[type];
-        if (ability == Ability.Frenzy && _squadAlive[unit.Squad] * 2 < _squadSize[unit.Squad]) interval = interval * 7 / 10;
+        if (ability == Ability.Frenzy && (_alwaysFrenzyByType[type] || _squadAlive[unit.Squad] * 2 < _squadSize[unit.Squad])) interval = interval * 7 / 10;
         if (_drumsUntil[bannerIndex] > Tick) interval = interval * 7 / 10;
         unit.Cooldown = interval;
         unit.Run = 0;
@@ -471,12 +520,16 @@ public sealed partial class Battle
         power = power * DamageTakenPercent(banner.Formation, melee) / 100;
         if (!melee && banner.Formation == Formation.ShieldWall && _abilityByType[type] == Ability.ShieldsUp) power /= 2;
         if (area && banner.Formation == Formation.Loose) power /= 2;
-        if (melee && banner.Order == Order.Hold) power = power * 85 / 100;
+        if (banner.Order == Order.Hold)
+        {
+            if (melee) power = power * (_holdFast[unit.Owner] ? 65 : 85) / 100;
+            else if (_holdFast[unit.Owner]) power = power * 85 / 100;
+        }
         if (!melee) power = power * _missileTakenByType[type] / 100;
         if (!_ignoreArmourByType[attackerType])
         {
             int level = _discipline[bannerIndex];
-            if (_shockByType[type] && _chivalry[unit.Owner]) level *= 2;
+            if ((_shockByType[type] && _chivalry[unit.Owner]) || (_rangedRoleByType[type] && _kingsArchers[unit.Owner])) level *= 2;
             int armour = Math.Min(_armourByType[type] + DisciplinePercent * level, MaxArmourPercent);
             power = power * (100 - armour) / 100;
         }
@@ -811,7 +864,13 @@ public sealed partial class Battle
                 if (_squadAlive[s] == 0 || _aegisUntil[s] > Tick) continue;
                 if (best < 0 || _squadAlive[s] > _squadAlive[best]) best = s;
             }
-            if (best >= 0) _aegisUntil[best] = Tick + BeatTicks;
+            if (_greaterAegisByType[wizard.TypeIndex])
+            {
+                for (int s = 0; s < _nextSquad; s++)
+                    if (_squadOwner[s] == wizard.Owner && _squadBanner[s] == wizard.Banner && s != wizard.Squad && _squadAlive[s] > 0)
+                        _aegisUntil[s] = Tick + BeatTicks;
+            }
+            else if (best >= 0) _aegisUntil[best] = Tick + BeatTicks;
         }
     }
 
@@ -823,11 +882,14 @@ public sealed partial class Battle
         {
             if (!_units[i].Alive || _abilityByType[_units[i].TypeIndex] != Ability.DarkCraft) continue;
             int owner = _units[i].Owner;
-            int corpse = NearestCorpse(_units[i].Position, _rangeByType[_units[i].TypeIndex], owner);
-            if (corpse < 0) continue;
-            FixVec2 at = _corpses[corpse].Position;
-            UseCorpse(corpse, consume: false);
-            Raise(owner, _units[i].Banner, asGuard: true, at);
+            for (int raised = _blackCandleByType[_units[i].TypeIndex] ? 2 : 1; raised > 0; raised--)
+            {
+                int corpse = NearestCorpse(_units[i].Position, _rangeByType[_units[i].TypeIndex], owner);
+                if (corpse < 0) break;
+                FixVec2 at = _corpses[corpse].Position;
+                UseCorpse(corpse, consume: false);
+                Raise(owner, _units[i].Banner, asGuard: true, at);
+            }
         }
     }
 
@@ -898,6 +960,12 @@ public sealed partial class Battle
             for (int k = 0; k < corpses; k++) AddCorpse(dead.Position);
         }
 
+        if (attacker >= 0 && _units[attacker].Alive && _healOnKillByType[_units[attacker].TypeIndex] > 0)
+        {
+            ref Unit killer = ref _units[attacker];
+            killer.Health = Math.Min(_defs[killer.TypeIndex].Health, killer.Health + _healOnKillByType[killer.TypeIndex]);
+        }
+
         if (_powderKeg[dead.Owner] && !_kegUsed[dead.Owner] && _heavyByType[type])
         {
             _kegUsed[dead.Owner] = true;
@@ -949,7 +1017,7 @@ public sealed partial class Battle
             if (_abilityByType[type] == Ability.Deathless && !_squadDeathlessUsed[squad])
             {
                 _squadDeathlessUsed[squad] = true;
-                ReviveSquad(squad, (_squadSize[squad] + 2) / 3, atHome: false);
+                ReviveSquad(squad, _unbreakingByType[type] ? (_squadSize[squad] + 1) / 2 : (_squadSize[squad] + 2) / 3, atHome: false);
                 continue;
             }
 

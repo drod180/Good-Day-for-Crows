@@ -23,7 +23,7 @@ public sealed class MatchRules
     public int FreeRerollsPerMatch { get; init; } = 1;
 
     /// <summary>A loser's base takes this much, plus the per-round amount times the round number...</summary>
-    public int BaseDamageFlat { get; init; } = 5;
+    public int BaseDamageFlat { get; init; } = 2;
     public int BaseDamagePerRound { get; init; } = 2;
     /// <summary>...plus the winner's surviving supply, plus this much for each army that fell after it.</summary>
     public int BaseDamagePerLaterArmy { get; init; } = 2;
@@ -212,9 +212,16 @@ public sealed partial class Match
     public bool IsTeamMatch => _rules.Teams is not null;
 
     /// <summary>What a squad of this unit costs this player to field.</summary>
-    public int SupplyOf(int player, int unit) =>
-        _data.Units[unit].Id.StartsWith("goblin_", StringComparison.Ordinal) && _players[player].DoctrineList.Contains("green_flood")
-            ? 1 : _data.Units[unit].Supply;
+    public int SupplyOf(int player, int unit)
+    {
+        UnitDef def = _data.Units[unit];
+        List<string> doctrines = _players[player].DoctrineList;
+        if (def.Id.StartsWith("goblin_", StringComparison.Ordinal) && doctrines.Contains("green_flood")) return 1;
+        int supply = def.Supply;
+        if (def.Role == "heavy" && doctrines.Contains("siege_train")) supply--;
+        if (def.Role == "shock" && doctrines.Contains("horse_lords")) supply--;
+        return Math.Max(1, supply);
+    }
 
     /// <summary>The factions whose rule is switched on for this player: none, one (sworn) or two (split).</summary>
     public IReadOnlyList<int> Allegiances(int player)
@@ -262,7 +269,7 @@ public sealed partial class Match
 
     /// <summary>Slots this player can still fill this round: campaigns in progress keep theirs.</summary>
     public int FreeMissionSlots(int player) =>
-        Math.Max(0, MissionSlots - _players[player].MissionList.Count(CarriedOver));
+        Math.Max(0, MissionSlots + (_players[player].RelicList.Contains("war_table") ? 1 : 0) - _players[player].MissionList.Count(CarriedOver));
 
     private bool CarriedOver(ActiveMission mission) => mission.Def.Shape == "campaign" && mission.TakenInRound < Round;
 
@@ -410,7 +417,7 @@ public sealed partial class Match
             foreach (int faction in held) setup.Faction[faction] = held.Count == 1 ? 2 : 1;
 
             // The dead rise as this player's own bone thralls and grave guard, upgrades and all.
-            bool raises = setup.Faction[1] > 0 || necromancer || player.Hero == "the_grave_warden"
+            bool raises = setup.Faction[1] > 0 || necromancer || player.Hero == "the_grave_warden" || player.DoctrineList.Contains("bone_tithe")
                 || player.DoctrineList.Contains("the_dead_dont_rest");
             if (raises) setup.ThrallType = TypeFor(_data.UnitIndex("bone_thralls"));
             if (necromancer) setup.GraveGuardType = TypeFor(_data.UnitIndex("grave_guard"));
@@ -575,6 +582,7 @@ public sealed partial class Match
                     if (other != seat && !Won(other) && mine >= 0 && battle.EliminatedAtTick(other) > mine) later++;
 
                 damage = _rules.BaseDamageFlat + _rules.BaseDamagePerRound * Round + survivors + _rules.BaseDamagePerLaterArmy * later;
+                if (player.RelicList.Contains("keepstone")) damage = Math.Max(1, damage - 3);
                 player.BaseHealth -= damage;
                 if (player.BaseHealth <= 0) player.OutInRound = Round;
             }
